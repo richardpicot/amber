@@ -1,56 +1,60 @@
 import UIKit
 
-/// Pinned, translucent photo chrome. The grid continues behind the material.
-final class PhotoLibraryChrome: UIView {
-    let month = label(font: .preferredFont(forTextStyle: .largeTitle), color: .white)
-    let detail = label(font: .preferredFont(forTextStyle: .subheadline), color: .white)
-    let menuButton = UIButton(type: .system)
-    private let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-    private let fade = CAGradientLayer()
-    var topInset: CGFloat = 0 { didSet { setNeedsLayout() } }
-    var chromeHeight: CGFloat { topInset + month.font.lineHeight + detail.font.lineHeight + 38 }
+/// The photo grid's header, laid out to match iOS Photos: a large title centred on a Liquid Glass button row,
+/// with a subtitle beneath. The system draws the soft scroll edge behind it through
+/// `UIScrollEdgeElementContainerInteraction`. A navigation bar isn't used here because its large title
+/// collapses as content scrolls, while Photos keeps its title large at every scroll position.
+final class PhotoLibraryHeader: UIView {
+    let title = label(font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 34, weight: .bold), maximumPointSize: 44), color: .white)
+    let subtitle = label(font: UIFontMetrics(forTextStyle: .callout).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), maximumPointSize: 21), color: .white)
+    let menuButton = UIButton(configuration: .glass())
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        overrideUserInterfaceStyle = .dark
-        material.isUserInteractionEnabled = false
-        addSubview(material)
-        fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-        material.layer.mask = fade
-        month.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 34, weight: .bold), maximumPointSize: 48)
-        month.numberOfLines = 1
-        month.adjustsFontSizeToFitWidth = true
-        month.minimumScaleFactor = 0.7
-        month.accessibilityTraits = .header
-        month.accessibilityIdentifier = "visibleMonth"
-        detail.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold), maximumPointSize: 21)
-        detail.numberOfLines = 1
-        detail.adjustsFontSizeToFitWidth = true
-        detail.accessibilityIdentifier = "libraryDateContext"
-        var configuration: UIButton.Configuration
-        if #available(iOS 26.0, *) { configuration = .glass() }
-        else { configuration = .gray(); configuration.background.backgroundColor = UIColor.white.withAlphaComponent(0.18) }
-        configuration.image = UIImage(systemName: "line.3.horizontal.decrease")
-        configuration.baseForegroundColor = .white
-        configuration.cornerStyle = .capsule
-        menuButton.configuration = configuration
+    init(scrollView: UIScrollView) {
+        super.init(frame: .zero)
+        let edge = UIScrollEdgeElementContainerInteraction()
+        edge.scrollView = scrollView
+        edge.edge = .top
+        addInteraction(edge)
+
+        title.numberOfLines = 1
+        title.adjustsFontSizeToFitWidth = true
+        title.minimumScaleFactor = 0.7
+        title.accessibilityTraits = .header
+        title.accessibilityIdentifier = "visibleMonth"
+        subtitle.numberOfLines = 1
+        subtitle.adjustsFontSizeToFitWidth = true
+        subtitle.accessibilityIdentifier = "libraryDateContext"
+
+        menuButton.configuration?.image = UIImage(systemName: "line.3.horizontal.decrease")
         menuButton.showsMenuAsPrimaryAction = true
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
-        [month, detail, menuButton].forEach { addSubview($0) }
+
+        [title, subtitle, menuButton].forEach { addSubview($0); $0.translatesAutoresizingMaskIntoConstraints = false }
+        let margins = safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            // The same 44-point row, 16-point margins and baseline spacing as the Photos header.
+            menuButton.topAnchor.constraint(equalTo: margins.topAnchor),
+            menuButton.trailingAnchor.constraint(equalTo: margins.trailingAnchor, constant: -16),
+            menuButton.widthAnchor.constraint(equalToConstant: 44),
+            menuButton.heightAnchor.constraint(equalToConstant: 44),
+            title.leadingAnchor.constraint(equalTo: margins.leadingAnchor, constant: 16),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: menuButton.leadingAnchor, constant: -12),
+            title.centerYAnchor.constraint(equalTo: menuButton.centerYAnchor),
+            subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            subtitle.trailingAnchor.constraint(lessThanOrEqualTo: margins.trailingAnchor, constant: -16),
+            subtitle.firstBaselineAnchor.constraint(equalTo: title.lastBaselineAnchor, constant: 23),
+            bottomAnchor.constraint(equalTo: subtitle.bottomAnchor, constant: 12)
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        material.frame = bounds
-        fade.frame = material.bounds
-        fade.locations = [0, NSNumber(value: max(0, 1 - 24 / bounds.height)), 1]
-        let titleWidth = max(0, bounds.width - 100)
-        month.frame = CGRect(x: 16, y: topInset + 4, width: titleWidth, height: month.font.lineHeight + 4)
-        detail.frame = CGRect(x: 17, y: month.frame.maxY, width: bounds.width - 34, height: detail.font.lineHeight + 2)
-        menuButton.frame = CGRect(x: bounds.width - 68, y: topInset + 4, width: 52, height: 52)
+    /// Only the menu button takes touches. Drags and pinches that start on the title or blurred area
+    /// reach the grid underneath, so the whole screen scrolls and pinches.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
     }
 }
 

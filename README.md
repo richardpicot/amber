@@ -4,13 +4,13 @@ A native, view-only photo browser for little hands. Built with Swift, UIKit and 
 
 ## Run
 
-Open `Flipbook.xcodeproj`, select the **Flipbook** scheme and an iPhone simulator, then Run. Requires Xcode 16 or later and iOS 18 or later. To run on a real phone, choose your development team under Signing & Capabilities.
+Open `Flipbook.xcodeproj`, select the **Flipbook** scheme and an iPhone simulator, then Run. Requires Xcode 26 or later and iOS 26 or later. To run on a real phone, choose your development team under Signing & Capabilities.
 
 The first launch opens the iOS photo-permission prompt. Allow selected photos or the full library. The app handles denied, restricted, empty and limited access, and refreshes after changes to the library or permissions.
 
 ## Browse
 
-- **Photo library:** a continuous, oldest-to-newest grid that opens at the latest photos at the bottom. A pinned translucent header shows the month and year at the visible top of the grid as you scroll. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
+- **Photo library:** a continuous, oldest-to-newest grid that opens at the latest photos at the bottom. A pinned header matches iOS Photos: the visible month as a large title beside a Liquid Glass menu button, the year and photo count beneath, and the system soft scroll edge where photos blur as they pass underneath. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
 - **Photo detail:** tap a thumbnail, swipe horizontally through photos, pinch or double-tap to enlarge, and pan while enlarged. Use Back, swipe down, or the native back gesture to return. Zoom back out before dismissing an enlarged photo.
 - **Photo books:** select Photo books in the top-right menu. Each year becomes a book, ordered January to December, with up to six photos per collage page. Open the cover and drag a page edge or use the page arrows to turn. Tap any photo to open the same viewer.
 
@@ -29,7 +29,7 @@ Flipbook does not prevent leaving the app. Parents who want to keep a child insi
 - `App`: lifecycle and permission state.
 - `Library`: read-only PhotoKit boundary, cancellable image views and deterministic photo grouping.
 - `Browsing`: collection view, timeline scales, prefetching and source-thumbnail restoration.
-- `Viewer`: native iOS 18 zoom transition, horizontal paging, image magnification and VoiceOver actions.
+- `Viewer`: native UIKit zoom transition, horizontal paging, image magnification and VoiceOver actions.
 - `Books`: year covers, lazy page controllers, six-photo collage templates and native `UIPageViewController.pageCurl`.
 
 UIKit's zoom transition provides interactive dismissal. Under Reduce Motion, detail uses a crossfade and books use flat paging instead of the 3D curl. Controls have accessibility labels; photo detail offers VoiceOver next/previous actions and Escape. System text styles adapt to Dynamic Type.

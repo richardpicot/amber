@@ -17,7 +17,6 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 
     override init() {
         super.init()
-        manager.allowsCachingHighQualityImages = false
         PHPhotoLibrary.shared().register(self)
     }
 

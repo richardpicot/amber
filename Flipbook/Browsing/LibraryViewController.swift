@@ -21,11 +21,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
     private var lastWidth: CGFloat = 0
-    private let chrome = PhotoLibraryChrome()
     private var timelinePhotos: [Photo] = []
     private var scrollToLatestOnLayout = false
-    private var usesPhotoChrome: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
-    override var preferredStatusBarStyle: UIStatusBarStyle { usesPhotoChrome ? .lightContent : .default }
+    private lazy var header = PhotoLibraryHeader(scrollView: collection)
+    private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
+    override var preferredStatusBarStyle: UIStatusBarStyle { isPhotoMode ? .lightContent : .default }
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -50,8 +50,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.register(LibraryHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
         view.addSubview(collection)
         collection.pin(to: view)
-        view.addSubview(chrome)
-        chrome.isHidden = true
+        collection.topEdgeEffect.style = .soft
+        view.addSubview(header)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: view.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        header.isHidden = true
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
         menuButton.accessibilityLabel = "View options"
@@ -72,10 +79,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             lastWidth = collection.bounds.width
             layout.invalidateLayout()
         }
-        if usesPhotoChrome {
-            chrome.topInset = view.safeAreaInsets.top
-            chrome.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: chrome.chromeHeight)
-            let insets = UIEdgeInsets(top: chrome.chromeHeight - 20, left: 0, bottom: view.safeAreaInsets.bottom + 8, right: 0)
+        if isPhotoMode {
+            // The grid starts below the header and scrolls up behind it, into the soft scroll edge.
+            let insets = UIEdgeInsets(top: header.frame.maxY, left: 0, bottom: view.safeAreaInsets.bottom + 8, right: 0)
             if collection.contentInset != insets { collection.contentInset = insets }
         }
         if scrollToLatestOnLayout && collection.bounds.width > 0 && !sections.isEmpty {
@@ -149,10 +155,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMenu()
     }
 
+    /// Photo mode swaps the navigation bar for `PhotoLibraryHeader` over a black grid, like iOS Photos.
+    /// The bookshelf and permission screens keep the paper-coloured navigation bar from `SceneDelegate`.
     private func updateChromeStyle() {
-        let photoMode = usesPhotoChrome
-        chrome.isHidden = !photoMode
+        let photoMode = isPhotoMode
+        header.isHidden = !photoMode
         navigationController?.setNavigationBarHidden(photoMode, animated: false)
+        // The grid is dark in both system appearances, as in Photos. This also gives the scroll edge
+        // effect and the glass button their dark treatment.
+        overrideUserInterfaceStyle = photoMode ? .dark : .unspecified
         collection.backgroundColor = photoMode ? .black : Palette.paper
         view.backgroundColor = photoMode ? .black : Palette.paper
         collection.contentInsetAdjustmentBehavior = photoMode ? .never : .automatic
@@ -161,7 +172,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     private func leadingVisiblePath() -> IndexPath? {
-        let visibleTop = collection.contentOffset.y + (usesPhotoChrome ? chrome.frame.maxY - 20 : collection.adjustedContentInset.top)
+        let visibleTop = collection.contentOffset.y + collection.adjustedContentInset.top
         return collection.indexPathsForVisibleItems.sorted().first { path in
             guard let frame = collection.layoutAttributesForItem(at: path)?.frame else { return false }
             return frame.midY >= visibleTop
@@ -169,13 +180,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     private func updateVisibleMonth() {
-        guard usesPhotoChrome, let path = leadingVisiblePath(), sections.indices.contains(path.section),
+        guard isPhotoMode, let path = leadingVisiblePath(), sections.indices.contains(path.section),
               sections[path.section].items.indices.contains(path.item) else { return }
         let photo = sections[path.section].items[path.item].photo
-        chrome.month.text = photo?.date?.formatted(.dateTime.month(.wide)) ?? "Undated"
+        let month = photo?.date?.formatted(.dateTime.month(.wide)) ?? "Undated"
         let year = photo?.date?.formatted(.dateTime.year()) ?? "Date unknown"
         let count = library.photos.count.formatted()
-        chrome.detail.text = "\(year) · \(count) \(library.authorization == .limited ? "selected photos" : "photos")"
+        let detail = "\(year) · \(count) \(library.authorization == .limited ? "selected photos" : "photos")"
+        header.title.text = month
+        header.subtitle.text = detail
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { updateVisibleMonth() }
@@ -199,7 +212,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             }
         })
         menuButton.menu = UIMenu(title: "Browse your memories", children: books ? [browse] : [browse, timescales])
-        chrome.menuButton.menu = menuButton.menu
+        header.menuButton.menu = menuButton.menu
     }
 
     private func visibleAnchor() -> String? {
@@ -243,7 +256,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func reveal(_ id: String) {
         guard let path = path(for: id) else { return }
         let frame = collection.layoutAttributesForItem(at: path)?.frame ?? .zero
-        let unobscuredTop = collection.contentOffset.y + (usesPhotoChrome ? chrome.frame.maxY : collection.adjustedContentInset.top)
+        let unobscuredTop = collection.contentOffset.y + collection.adjustedContentInset.top
         if !collection.indexPathsForVisibleItems.contains(path) || frame.maxY <= unobscuredTop {
             collection.scrollToItem(at: path, at: .centeredVertically, animated: false)
             collection.layoutIfNeeded()

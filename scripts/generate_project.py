@@ -29,7 +29,7 @@ for name, product_type, ext in targets:
         phases.append(obj(name+phase, f'isa = PBX{phase}BuildPhase; buildActionMask = 2147483647; files = {array(refs)}; runOnlyForDeploymentPostprocessing = 0;'))
     configs = []
     for config in ['Debug', 'Release']:
-        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': f'com.flipbook.{"app" if name == "Flipbook" else name.lower()}', 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'18.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
+        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': f'com.flipbook.{"app" if name == "Flipbook" else name.lower()}', 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
         if name == 'Flipbook':
             settings.update({'INFOPLIST_FILE':'Flipbook/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Flipbook', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
         elif name == 'FlipbookTests':
