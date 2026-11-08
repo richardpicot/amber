@@ -1,0 +1,70 @@
+# Flipbook
+
+A native, view-only photo browser for little hands. Built with Swift, UIKit and PhotoKit. No third-party dependencies or server.
+
+## Run
+
+Open `Flipbook.xcodeproj`, select the **Flipbook** scheme and an iPhone simulator, then Run. Requires Xcode 16 or later and iOS 18 or later. To run on a real phone, choose your development team under Signing & Capabilities.
+
+The first launch opens the iOS photo-permission prompt. Allow selected photos or the full library. The app handles denied, restricted, empty and limited access, and refreshes after changes to the library or permissions.
+
+## Browse
+
+- **Photo library:** a continuous, oldest-to-newest grid that opens at the latest photos at the bottom. A pinned translucent header shows the month and year at the visible top of the grid as you scroll. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
+- **Photo detail:** tap a thumbnail, swipe horizontally through photos, pinch or double-tap to enlarge, and pan while enlarged. Use Back, swipe down, or the native back gesture to return. Zoom back out before dismissing an enlarged photo.
+- **Photo books:** select Photo books in the top-right menu. Each year becomes a book, ordered January to December, with up to six photos per collage page. Open the cover and drag a page edge or use the page arrows to turn. Tap any photo to open the same viewer.
+
+The layout adapts to iPad widths. The initial design and interaction testing focus on portrait iPhone; iPad also supports landscape. Live Photos display their still image; videos are not included in this version.
+
+## View-only boundary
+
+PhotoKit offers `readWrite` and `addOnly` authorization levels, **not read-only**. Browsing requires `readWrite`. Flipbook enforces view-only behavior through its implementation: `PhotoLibrary` exposes fetch, image request and cache operations only. There are no library change requests, favourites, editing, exporting, sharing, drag-and-drop, or photo context menus. Hidden assets are excluded. The app uploads nothing and includes no analytics. iCloud downloads are handled by PhotoKit.
+
+This is not an OS-enforced read-only entitlement. Future changes must preserve the no-mutation boundary. `scripts/check_read_only.sh` audits production sources for prohibited APIs. Apple's access-level documentation: https://developer.apple.com/documentation/photos/phaccesslevel
+
+Flipbook does not prevent leaving the app. Parents who want to keep a child inside Flipbook can enable iOS Guided Access separately. Selected Photos permission can limit which memories appear.
+
+## Architecture
+
+- `App`: lifecycle and permission state.
+- `Library`: read-only PhotoKit boundary, cancellable image views and deterministic photo grouping.
+- `Browsing`: collection view, timeline scales, prefetching and source-thumbnail restoration.
+- `Viewer`: native iOS 18 zoom transition, horizontal paging, image magnification and VoiceOver actions.
+- `Books`: year covers, lazy page controllers, six-photo collage templates and native `UIPageViewController.pageCurl`.
+
+UIKit's zoom transition provides interactive dismissal. Under Reduce Motion, detail uses a crossfade and books use flat paging instead of the 3D curl. Controls have accessibility labels; photo detail offers VoiceOver next/previous actions and Escape. System text styles adapt to Dynamic Type.
+
+## Verification
+
+```sh
+xcodebuild -project Flipbook.xcodeproj -scheme Flipbook \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build
+
+sh scripts/check_read_only.sh
+```
+
+Unit tests cover year/month boundaries, unknown dates, complete chronological pagination, and collision-free collage geometry on phone and tablet sizes. UI tests require a simulator with photo access and at least two images, including a year with more than six images to exercise multiple book pages.
+
+`scripts/prepare_simulator_photos.swift` creates 72 dated copies of Apple's stock simulator photos in a supplied output folder. It is a test-only helper, excluded from the app. Import the generated copies into a dedicated simulator with `xcrun simctl addmedia`, then grant `photos` permission to `com.flipbook.app`. Do not use a personal library for fixture preparation.
+
+```sh
+xcodebuild -project Flipbook.xcodeproj -scheme Flipbook \
+  -destination 'platform=iOS Simulator,name=Flipbook iPhone' \
+  -derivedDataPath .build -parallel-testing-enabled NO \
+  CODE_SIGNING_ALLOWED=NO test
+```
+
+The Xcode project is checked in and opens directly. If files are added, regenerate it with `python3 scripts/generate_project.py`. The icon can be regenerated with `swift scripts/draw_icon.swift Flipbook/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`.
+
+Before distribution, verify limited-access changes, iCloud-only photos and gesture feel on physical devices. Choose the final bundle identifier, signing team and App Store privacy answers for your release.
+
+### Latest local verification — 8 November 2026
+
+- Xcode 27.2, iPhone 17 Pro simulator running iOS 26.0: build succeeded.
+- All **7 tests passed**: 3 data/layout tests and 4 UI tests, including edge-back dismissal, downward dismissal, photo swiping, pinch navigation, timescale drill-down, book opening, photo detail from a collage, and forward/backward page turns.
+- View-only source audit and plist validation passed.
+- Visually inspected photo library, bookshelf, open book, and first-launch system permission prompt.
+- Screenshots: [Library](artifacts/photo-library.png), [Bookshelf](artifacts/bookshelf.png), [Open book](artifacts/open-book.png). Test results: `artifacts/FinalTests.xcresult`.
+
+The simulator uses copies of Apple's stock sample photos. No personal photos or third-party image assets are bundled with Flipbook.

@@ -1,0 +1,501 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		09E5321181811B5804C45E3F /* Flipbook/Books/BookViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BC8A7420685D6745CD1289 /* Flipbook/Books/BookViewController.swift */; };
+		0C90CA141A984117C1AFF53A /* Flipbook/Resources/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BA2649DF489B009797F8F50C /* Flipbook/Resources/PrivacyInfo.xcprivacy */; };
+		1A68E6D42B1AC800E2B295EB /* Flipbook/Books/BookPageController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442C5896BAA859A2B62FD0EF /* Flipbook/Books/BookPageController.swift */; };
+		1AF76D75032CCDA8BA4FD773 /* Flipbook/Library/PhotoImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949E4673A38579E038B5E48C /* Flipbook/Library/PhotoImageView.swift */; };
+		1BFA90FAF6885E088A27048B /* Flipbook/Viewer/PhotoViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ADEA0CE1233376494127DE2 /* Flipbook/Viewer/PhotoViewerController.swift */; };
+		1EB7A10BFBBD52BE77D3CE52 /* FlipbookTests/PhotoOrganizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */; };
+		385630B7862C74E1143CD5A2 /* Flipbook/Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */; };
+		43DE9E008393651E1A47D382 /* Flipbook/Library/PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */; };
+		49C7BF7ACB6480DCCA435C15 /* Flipbook/App/AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */; };
+		621837E7C7D9B81109368CE1 /* Flipbook/Books/BookCoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FAD2CB415CD99E31692203 /* Flipbook/Books/BookCoverView.swift */; };
+		8825359FDF1809F1C9D93F90 /* Flipbook/Browsing/LibraryCells.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */; };
+		8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */; };
+		B8375D70269DF4CE9C7FE92D /* Flipbook/Library/PhotoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */; };
+		C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */; };
+		F954F867ECCB67DC6AD507DB /* FlipbookUITests/BrowsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD35056E320F9B94F96A4F7 /* FlipbookUITests/BrowsingTests.swift */; };
+		FE74DECD746C5F87F424F466 /* Flipbook/Support/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		73FC9E8CF778F7048EEC1490 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3F09BADB0BD0235A01274FC1;
+			remoteInfo = Flipbook;
+		};
+		BD578F7FDD0F4A8FD73B4A5E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3F09BADB0BD0235A01274FC1;
+			remoteInfo = Flipbook;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		03A3E1B6A11428C9F76971AC /* FlipbookUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FlipbookUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Flipbook/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoLibrary.swift; sourceTree = SOURCE_ROOT; };
+		1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Support/Theme.swift; sourceTree = SOURCE_ROOT; };
+		27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlipbookTests/PhotoOrganizationTests.swift; sourceTree = SOURCE_ROOT; };
+		29FAD2CB415CD99E31692203 /* Flipbook/Books/BookCoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Books/BookCoverView.swift; sourceTree = SOURCE_ROOT; };
+		2FD35056E320F9B94F96A4F7 /* FlipbookUITests/BrowsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlipbookUITests/BrowsingTests.swift; sourceTree = SOURCE_ROOT; };
+		3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PermissionViewController.swift; sourceTree = SOURCE_ROOT; };
+		442C5896BAA859A2B62FD0EF /* Flipbook/Books/BookPageController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Books/BookPageController.swift; sourceTree = SOURCE_ROOT; };
+		463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoModels.swift; sourceTree = SOURCE_ROOT; };
+		5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/AppDelegate.swift; sourceTree = SOURCE_ROOT; };
+		8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/LibraryCells.swift; sourceTree = SOURCE_ROOT; };
+		8ADEA0CE1233376494127DE2 /* Flipbook/Viewer/PhotoViewerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Viewer/PhotoViewerController.swift; sourceTree = SOURCE_ROOT; };
+		949E4673A38579E038B5E48C /* Flipbook/Library/PhotoImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoImageView.swift; sourceTree = SOURCE_ROOT; };
+		95BC8A7420685D6745CD1289 /* Flipbook/Books/BookViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Books/BookViewController.swift; sourceTree = SOURCE_ROOT; };
+		BA2649DF489B009797F8F50C /* Flipbook/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Flipbook/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
+		DE316AD5EE222DD97996CDAF /* FlipbookTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FlipbookTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8BF047600B45B8863B74FD4 /* Flipbook.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Flipbook.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/LibraryViewController.swift; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		721E68F852EF32E86F221E19 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E3E5F4C43B3F379DCFFDAB2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5B8CFA7B3254DFAAF900F35 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9F280C616F13E0F8D6F24F9F /* Flipbook */ = {
+			isa = PBXGroup;
+			children = (
+				5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */,
+				3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */,
+				29FAD2CB415CD99E31692203 /* Flipbook/Books/BookCoverView.swift */,
+				442C5896BAA859A2B62FD0EF /* Flipbook/Books/BookPageController.swift */,
+				95BC8A7420685D6745CD1289 /* Flipbook/Books/BookViewController.swift */,
+				8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */,
+				FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */,
+				949E4673A38579E038B5E48C /* Flipbook/Library/PhotoImageView.swift */,
+				12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */,
+				463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */,
+				09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */,
+				BA2649DF489B009797F8F50C /* Flipbook/Resources/PrivacyInfo.xcprivacy */,
+				1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */,
+				8ADEA0CE1233376494127DE2 /* Flipbook/Viewer/PhotoViewerController.swift */,
+			);
+			name = Flipbook;
+			sourceTree = "<group>";
+		};
+		A9FAB7006A3FC36E955A0118 /* FlipbookTests */ = {
+			isa = PBXGroup;
+			children = (
+				27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */,
+			);
+			name = FlipbookTests;
+			sourceTree = "<group>";
+		};
+		ADC6DE685F57B9CC5A6317B6 /* FlipbookUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2FD35056E320F9B94F96A4F7 /* FlipbookUITests/BrowsingTests.swift */,
+			);
+			name = FlipbookUITests;
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = (
+				9F280C616F13E0F8D6F24F9F /* Flipbook */,
+				A9FAB7006A3FC36E955A0118 /* FlipbookTests */,
+				ADC6DE685F57B9CC5A6317B6 /* FlipbookUITests */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F8BF047600B45B8863B74FD4 /* Flipbook.app */,
+				DE316AD5EE222DD97996CDAF /* FlipbookTests.xctest */,
+				03A3E1B6A11428C9F76971AC /* FlipbookUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3F09BADB0BD0235A01274FC1 /* Flipbook */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 340079BB34320BF57DAF8C05 /* Build configuration list for PBXNativeTarget "Flipbook" */;
+			buildPhases = (
+				EA5693CAE4FA9250FC785C12 /* Sources */,
+				A5B8CFA7B3254DFAAF900F35 /* Frameworks */,
+				8BC6A4F3A4506B639028CE4F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Flipbook;
+			productName = Flipbook;
+			productReference = F8BF047600B45B8863B74FD4 /* Flipbook.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C6111B78C92C8E3727762131 /* FlipbookTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A9DDD79A894E2CD0EFD6B0E /* Build configuration list for PBXNativeTarget "FlipbookTests" */;
+			buildPhases = (
+				A0F59951C4A9872BD4C49149 /* Sources */,
+				721E68F852EF32E86F221E19 /* Frameworks */,
+				EDC5F180E89E4AF77EB57858 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				18B9CA76017355A4BC54F2DA /* PBXTargetDependency */,
+			);
+			name = FlipbookTests;
+			productName = FlipbookTests;
+			productReference = DE316AD5EE222DD97996CDAF /* FlipbookTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DA38D2423C39EFB328216DE0 /* FlipbookUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E974DD06913A926201696513 /* Build configuration list for PBXNativeTarget "FlipbookUITests" */;
+			buildPhases = (
+				847E2B6F66C5DC45DAC07DD3 /* Sources */,
+				8E3E5F4C43B3F379DCFFDAB2 /* Frameworks */,
+				7F5595BF390D9D35F318243D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F5BD12D31E94598F8E066D4D /* PBXTargetDependency */,
+			);
+			name = FlipbookUITests;
+			productName = FlipbookUITests;
+			productReference = 03A3E1B6A11428C9F76971AC /* FlipbookUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Flipbook" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3F09BADB0BD0235A01274FC1 /* Flipbook */,
+				C6111B78C92C8E3727762131 /* FlipbookTests */,
+				DA38D2423C39EFB328216DE0 /* FlipbookUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7F5595BF390D9D35F318243D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8BC6A4F3A4506B639028CE4F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				385630B7862C74E1143CD5A2 /* Flipbook/Resources/Assets.xcassets in Resources */,
+				0C90CA141A984117C1AFF53A /* Flipbook/Resources/PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EDC5F180E89E4AF77EB57858 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		847E2B6F66C5DC45DAC07DD3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F954F867ECCB67DC6AD507DB /* FlipbookUITests/BrowsingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0F59951C4A9872BD4C49149 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1EB7A10BFBBD52BE77D3CE52 /* FlipbookTests/PhotoOrganizationTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA5693CAE4FA9250FC785C12 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				49C7BF7ACB6480DCCA435C15 /* Flipbook/App/AppDelegate.swift in Sources */,
+				8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */,
+				621837E7C7D9B81109368CE1 /* Flipbook/Books/BookCoverView.swift in Sources */,
+				1A68E6D42B1AC800E2B295EB /* Flipbook/Books/BookPageController.swift in Sources */,
+				09E5321181811B5804C45E3F /* Flipbook/Books/BookViewController.swift in Sources */,
+				8825359FDF1809F1C9D93F90 /* Flipbook/Browsing/LibraryCells.swift in Sources */,
+				C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */,
+				1AF76D75032CCDA8BA4FD773 /* Flipbook/Library/PhotoImageView.swift in Sources */,
+				43DE9E008393651E1A47D382 /* Flipbook/Library/PhotoLibrary.swift in Sources */,
+				B8375D70269DF4CE9C7FE92D /* Flipbook/Library/PhotoModels.swift in Sources */,
+				FE74DECD746C5F87F424F466 /* Flipbook/Support/Theme.swift in Sources */,
+				1BFA90FAF6885E088A27048B /* Flipbook/Viewer/PhotoViewerController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		18B9CA76017355A4BC54F2DA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3F09BADB0BD0235A01274FC1 /* Flipbook */;
+			targetProxy = BD578F7FDD0F4A8FD73B4A5E /* PBXContainerItemProxy */;
+		};
+		F5BD12D31E94598F8E066D4D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3F09BADB0BD0235A01274FC1 /* Flipbook */;
+			targetProxy = 73FC9E8CF778F7048EEC1490 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		13623457F5E289D0611511AF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.flipbookuitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Flipbook;
+			};
+			name = Release;
+		};
+		4B2D368BD572843728400D97 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 36P4XTQEHP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Flipbook/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Flipbook;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		59AE36932C57D9A0BEF388D9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.flipbooktests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Flipbook.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Flipbook";
+			};
+			name = Release;
+		};
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = targeted;
+			};
+			name = Debug;
+		};
+		D18B7A1EB852366EAF80E13D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.flipbooktests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Flipbook.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Flipbook";
+			};
+			name = Debug;
+		};
+		DCAAE1F07A04239A87597CF3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.flipbookuitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Flipbook;
+			};
+			name = Debug;
+		};
+		E1EE61E2AA04AF9DB61B93BE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 36P4XTQEHP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Flipbook/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Flipbook;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2A9DDD79A894E2CD0EFD6B0E /* Build configuration list for PBXNativeTarget "FlipbookTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D18B7A1EB852366EAF80E13D /* Debug */,
+				59AE36932C57D9A0BEF388D9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		340079BB34320BF57DAF8C05 /* Build configuration list for PBXNativeTarget "Flipbook" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E1EE61E2AA04AF9DB61B93BE /* Debug */,
+				4B2D368BD572843728400D97 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Flipbook" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E974DD06913A926201696513 /* Build configuration list for PBXNativeTarget "FlipbookUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCAAE1F07A04239A87597CF3 /* Debug */,
+				13623457F5E289D0611511AF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
