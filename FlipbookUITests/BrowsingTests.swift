@@ -13,19 +13,22 @@ final class BrowsingTests: XCTestCase {
         return app
     }
 
-    func testPhotoPagingAndReturn() {
+    func testPhotoPagingAndReturn() throws {
         let app = launch()
         let first = visibleCell(app, prefix: "photo-")
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.tap()
         XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
-        let position = app.staticTexts["photoPosition"]
-        let count = Int(position.label.components(separatedBy: " of ").first!)!
-        let total = Int(position.label.components(separatedBy: " of ").last!)!
+        // The viewer draws no position label; the photo's accessibility value carries "N of M" for VoiceOver.
+        let photo = app.descendants(matching: .any).matching(identifier: "photoDetail").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        let parts = try XCTUnwrap(photo.value as? String).components(separatedBy: " of ")
+        let count = try XCTUnwrap(Int(parts[0]))
+        let total = try XCTUnwrap(Int(parts.last ?? ""))
         XCTAssertEqual(count, total, "The library opens at its newest photo, at the bottom.")
         app.swipeRight()
-        XCTAssertTrue(position.waitForExistence(timeout: 3))
-        XCTAssertTrue(position.label.hasPrefix("\(count - 1) of"))
+        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "\(count - 1) of"), evaluatedWith: photo)
+        waitForExpectations(timeout: 3)
         app.buttons["closePhoto"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Share"].exists)
@@ -73,7 +76,7 @@ final class BrowsingTests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         let finish = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         start.press(forDuration: 0.05, thenDragTo: finish)
-        XCTAssertTrue(app.collectionViews["photoLibrary"].waitForExistence(timeout: 5))
+        assertViewerClosed(app)
     }
 
     func testNativeEdgeBackDismissalAndGridPinch() {
@@ -82,7 +85,7 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
-        XCTAssertTrue(app.collectionViews["photoLibrary"].waitForExistence(timeout: 5))
+        assertViewerClosed(app)
         app.collectionViews["photoLibrary"].pinch(withScale: 0.5, velocity: -1)
         XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
     }
@@ -99,9 +102,17 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(app.buttons["viewOptions"].isHittable)
     }
 
-    private func visibleCell(_ app: XCUIApplication, prefix: String) -> XCUIElement {
-        let cells = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).allElementsBoundByIndex
-        return cells.last(where: { $0.isHittable && $0.frame.midY > 200 }) ?? cells.last!
+    /// The grid stays in the view hierarchy behind the viewer, so its existence doesn't prove the viewer closed.
+    /// Wait for the viewer's own Back button to disappear, which also waits out the zoom transition: UIKit
+    /// ignores touches until it finishes.
+    private func assertViewerClosed(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(app.buttons["closePhoto"].waitForNonExistence(timeout: 5), "The photo viewer is still open.", file: file, line: line)
+    }
+
+    private func visibleCell(_ app: XCUIApplication, prefix: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let query = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+        XCTAssertTrue(query.firstMatch.waitForExistence(timeout: 5), "No cell whose identifier starts with \"\(prefix)\".", file: file, line: line)
+        return query.allElementsBoundByIndex.last(where: { $0.isHittable && $0.frame.midY > 200 }) ?? query.firstMatch
     }
 
     private func screenshot(_ name: String, app: XCUIApplication) {

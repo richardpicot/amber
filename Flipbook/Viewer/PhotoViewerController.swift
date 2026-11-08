@@ -5,8 +5,6 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private let library: PhotoLibrary
     private var currentIndex: Int
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
-    private let dateLabel = label(font: .preferredFont(forTextStyle: .subheadline), color: .white)
-    private let countLabel = label(font: .preferredFont(forTextStyle: .caption1), color: UIColor.white.withAlphaComponent(0.65))
     private var back: UIButton!
     private var turning = false
     var onPhotoChanged: ((String) -> Void)?
@@ -26,25 +24,35 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         guard !UIAccessibility.isReduceMotionEnabled else { modalTransitionStyle = .crossDissolve; return }
         let options = UIViewController.Transition.ZoomOptions()
         options.interactiveDismissShouldBegin = { [weak self] context in
-            guard let self else { return context.willBegin }
-            return (self.currentPage?.zoomScale ?? 1) <= 1.01 && !self.turning && context.willBegin
+            guard let self, context.willBegin else { return false }
+            guard (self.currentPage?.zoomScale ?? 1) <= 1.01, !self.turning else { return false }
+            return self.isDismissGesture(context)
         }
         preferredTransition = .zoom(options: options) { _ in source() }
+    }
+
+    /// The zoom transition offers to dismiss on a drag in any direction, which would steal horizontal swipes
+    /// from the pager. As in Photos, only a downward drag or a swipe in from the leading edge dismisses.
+    private func isDismissGesture(_ context: UIViewController.Transition.ZoomOptions.InteractionContext) -> Bool {
+        let isDownward = context.velocity.dy > abs(context.velocity.dx)
+        // `location` is where the drag is recognised, roughly 20 points after it started. So a drag that began
+        // in the system's 20–24 point edge zone is still within 44 points of that edge at this moment.
+        let edgeZone: CGFloat = 44
+        let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let fromLeadingEdge = isRightToLeft
+            ? context.location.x >= view.bounds.width - edgeZone && context.velocity.dx < 0
+            : context.location.x <= edgeZone && context.velocity.dx > 0
+        return isDownward || fromLeadingEdge
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
         view.accessibilityIdentifier = "photoViewer"
+        // The photo uses the whole screen; the Back button floats over it, as in Photos.
         addChild(pager)
         view.addSubview(pager.view)
-        pager.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            pager.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pager.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pager.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 66),
-            pager.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40)
-        ])
+        pager.view.pin(to: view)
         pager.didMove(toParent: self)
         pager.dataSource = self
         pager.delegate = self
@@ -54,25 +62,15 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         back.configuration?.background.backgroundColor = UIColor(white: 0.12, alpha: 1)
         back.accessibilityIdentifier = "closePhoto"
         view.addSubview(back)
-        dateLabel.textAlignment = .center
-        dateLabel.numberOfLines = 2
-        countLabel.textAlignment = .center
-        countLabel.accessibilityIdentifier = "photoPosition"
-        [dateLabel, countLabel].forEach { view.addSubview($0); $0.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
             back.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
-            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
-            dateLabel.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 8),
-            dateLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -70),
-            dateLabel.centerYAnchor.constraint(equalTo: back.centerYAnchor),
-            countLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            countLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4)
         ])
-        updateLabels()
+        photoChanged()
     }
 
     private func page(_ index: Int) -> PhotoDetailPage {
-        let page = PhotoDetailPage(photo: photos[index], index: index, library: library)
+        let page = PhotoDetailPage(photo: photos[index], index: index, count: photos.count, library: library)
         page.onNext = { [weak self] in self?.step(1) ?? false }
         page.onPrevious = { [weak self] in self?.step(-1) ?? false }
         return page
@@ -85,15 +83,11 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         pager.setViewControllers([page(next)], direction: delta > 0 ? .forward : .reverse, animated: false)
         currentIndex = next
         turning = false
-        updateLabels()
+        photoChanged()
         return true
     }
 
-    private func updateLabels() {
-        dateLabel.text = currentPhoto.date?.formatted(date: .long, time: .omitted) ?? "A little memory"
-        countLabel.text = "\(currentIndex + 1) of \(photos.count.formatted())"
-        onPhotoChanged?(currentPhoto.id)
-    }
+    private func photoChanged() { onPhotoChanged?(currentPhoto.id) }
 
     func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
         guard let current = viewController as? PhotoDetailPage, current.index > 0 else { return nil }
@@ -106,13 +100,14 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     func pageViewController(_ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) { turning = true }
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
         turning = false
-        if completed, let current = currentPage { currentIndex = current.index; updateLabels() }
+        if completed, let current = currentPage { currentIndex = current.index; photoChanged() }
     }
     override func accessibilityPerformEscape() -> Bool { dismiss(animated: true); return true }
 }
 
 final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
     let index: Int
+    private let count: Int
     private let photo: Photo
     private let library: PhotoLibrary
     private let scroll = UIScrollView()
@@ -122,8 +117,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
     var onPrevious: (() -> Bool)?
     var zoomScale: CGFloat { scroll.zoomScale }
 
-    init(photo: Photo, index: Int, library: PhotoLibrary) {
-        self.photo = photo; self.index = index; self.library = library
+    init(photo: Photo, index: Int, count: Int, library: PhotoLibrary) {
+        self.photo = photo; self.index = index; self.count = count; self.library = library
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -142,7 +137,10 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
         scroll.addSubview(photoView)
         photoView.backgroundColor = .black
         photoView.isAccessibilityElement = true
+        // Nothing but the Back button is drawn over the photo. VoiceOver still hears the date and position.
         photoView.accessibilityLabel = photo.accessibleTitle
+        photoView.accessibilityValue = "\((index + 1).formatted()) of \(count.formatted())"
+        photoView.accessibilityIdentifier = "photoDetail"
         photoView.accessibilityTraits = .image
         photoView.accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: "Next photo") { [weak self] _ in self?.onNext?() ?? false },

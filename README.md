@@ -62,7 +62,7 @@ Before distribution, verify limited-access changes, iCloud-only photos and gestu
 ### Latest local verification — 8 November 2026
 
 - Xcode 27.2, iPhone 17 Pro simulator running iOS 26.0: build succeeded.
-- All **7 tests passed**: 3 data/layout tests and 4 UI tests, including edge-back dismissal, downward dismissal, photo swiping, pinch navigation, timescale drill-down, book opening, photo detail from a collage, and forward/backward page turns.
+- All **8 tests passed** on two consecutive runs: 3 data/layout tests and 5 UI tests, including the month header tracking scroll, edge-back dismissal, downward dismissal, photo swiping, pinch navigation, timescale drill-down, book opening, photo detail from a collage, and forward/backward page turns.
 - View-only source audit and plist validation passed.
 - Visually inspected photo library, bookshelf, open book, and first-launch system permission prompt.
 - Screenshots: [Library](artifacts/photo-library.png), [Bookshelf](artifacts/bookshelf.png), [Open book](artifacts/open-book.png). Test results: `artifacts/FinalTests.xcresult`.
