@@ -1,12 +1,10 @@
 import UIKit
 
-/// The photo grid's header, laid out to match iOS Photos: a large title centred on a Liquid Glass button row,
-/// with a subtitle beneath. The system draws the soft scroll edge behind it through
-/// `UIScrollEdgeElementContainerInteraction`. A navigation bar isn't used here because its large title
-/// collapses as content scrolls, while Photos keeps its title large at every scroll position.
+/// The photo grid's header, like a compact iOS navigation bar: the album being browsed as small centred text,
+/// with a Liquid Glass menu button on the right. The system draws the soft scroll edge behind it through
+/// `UIScrollEdgeElementContainerInteraction`, so photos blur as they pass underneath.
 final class PhotoLibraryHeader: UIView {
-    let title = label(font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 34, weight: .bold), maximumPointSize: 44), color: .white)
-    let subtitle = label(font: UIFontMetrics(forTextStyle: .callout).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), maximumPointSize: 21), color: .white)
+    private let title = label(font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 23), color: .white)
     let menuButton = UIButton(configuration: .glass())
 
     init(scrollView: UIScrollView) {
@@ -17,38 +15,40 @@ final class PhotoLibraryHeader: UIView {
         addInteraction(edge)
 
         title.numberOfLines = 1
-        title.adjustsFontSizeToFitWidth = true
-        title.minimumScaleFactor = 0.7
+        title.textAlignment = .center
+        title.lineBreakMode = .byTruncatingTail
         title.accessibilityTraits = .header
-        title.accessibilityIdentifier = "visibleMonth"
-        subtitle.numberOfLines = 1
-        subtitle.adjustsFontSizeToFitWidth = true
-        subtitle.accessibilityIdentifier = "libraryDateContext"
+        title.accessibilityIdentifier = "libraryAlbum"
 
         menuButton.configuration?.image = UIImage(systemName: "line.3.horizontal.decrease")
         menuButton.showsMenuAsPrimaryAction = true
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
 
-        [title, subtitle, menuButton].forEach { addSubview($0); $0.translatesAutoresizingMaskIntoConstraints = false }
+        [title, menuButton].forEach { addSubview($0); $0.translatesAutoresizingMaskIntoConstraints = false }
         let margins = safeAreaLayoutGuide
+        // Centred on the screen, but a long album name gives way to the button rather than running under it.
+        let centred = title.centerXAnchor.constraint(equalTo: margins.centerXAnchor)
+        centred.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            // The same 44-point row, 16-point margins and baseline spacing as the Photos header.
+            // A 44-point button row with 16-point margins, like a navigation bar.
             menuButton.topAnchor.constraint(equalTo: margins.topAnchor),
             menuButton.trailingAnchor.constraint(equalTo: margins.trailingAnchor, constant: -16),
             menuButton.widthAnchor.constraint(equalToConstant: 44),
             menuButton.heightAnchor.constraint(equalToConstant: 44),
-            title.leadingAnchor.constraint(equalTo: margins.leadingAnchor, constant: 16),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: menuButton.leadingAnchor, constant: -12),
+            centred,
             title.centerYAnchor.constraint(equalTo: menuButton.centerYAnchor),
-            subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            subtitle.trailingAnchor.constraint(lessThanOrEqualTo: margins.trailingAnchor, constant: -16),
-            subtitle.firstBaselineAnchor.constraint(equalTo: title.lastBaselineAnchor, constant: 23),
-            bottomAnchor.constraint(equalTo: subtitle.bottomAnchor, constant: 12)
+            // 72 mirrors the button's space on the right (16 margin + 44 button + 12 gap), keeping the text centred.
+            title.leadingAnchor.constraint(greaterThanOrEqualTo: margins.leadingAnchor, constant: 72),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: menuButton.leadingAnchor, constant: -12),
+            bottomAnchor.constraint(equalTo: menuButton.bottomAnchor, constant: 8)
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Shows the album being browsed: "Library", or the album's name.
+    func showAlbum(_ name: String) { title.text = name }
 
     /// Only the menu button takes touches. Drags and pinches that start on the title or blurred area
     /// reach the grid underneath, so the whole screen scrolls and pinches.
@@ -60,16 +60,75 @@ final class PhotoLibraryHeader: UIView {
 
 final class PhotoCell: UICollectionViewCell {
     let photoView = PhotoImageView()
+    /// Plays a video or Live Photo over the thumbnail, from motion previews or a press and hold.
+    let motion = MotionPreviewView()
+    /// A small play or Live Photo symbol in the top-right corner, marking tiles that have motion.
+    private let badge = UIImageView()
+    /// A soft shade centred on the top-right corner, so the symbol stays visible on light photos
+    /// without darkening the rest of the thumbnail.
+    private let shade = CAGradientLayer()
+    private static let shadeSize: CGFloat = 80
+
     override init(frame: CGRect) {
         super.init(frame: frame)
+        // Softly rounded tiles for the masonry grid. The cell clips the video shade; the photo carries
+        // the same radius so the zoom transition into the viewer starts from a matching shape.
+        for layer in [contentView.layer, photoView.layer] {
+            layer.cornerRadius = 6
+            layer.cornerCurve = .continuous
+        }
+        contentView.clipsToBounds = true
         contentView.addSubview(photoView)
         photoView.pin(to: contentView)
         photoView.isUserInteractionEnabled = false
+        contentView.addSubview(motion)
+        motion.pin(to: contentView)
+        shade.type = .radial
+        // A radial gradient from the top-right corner, fading out over the whole shade square.
+        shade.startPoint = CGPoint(x: 1, y: 0)
+        shade.endPoint = CGPoint(x: 0, y: 1)
+        shade.colors = [UIColor.black.withAlphaComponent(0.45), UIColor.black.withAlphaComponent(0.15), UIColor.black.withAlphaComponent(0)].map(\.cgColor)
+        shade.locations = [0, 0.5, 1]
+        contentView.layer.addSublayer(shade)
+        badge.tintColor = .white
+        badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        contentView.addSubview(badge)
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            badge.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            badge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8)
+        ])
+        showBadge(for: nil)
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func prepareForReuse() { super.prepareForReuse(); photoView.reset() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Resize the shade with the cell without an implicit animation.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let size = Self.shadeSize
+        shade.frame = CGRect(x: contentView.bounds.maxX - size, y: 0, width: size, height: size)
+        CATransaction.commit()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        photoView.reset()
+        motion.stop()
+        showBadge(for: nil)
+    }
+
+    /// Marks a video with a play symbol and a Live Photo with the Live Photo symbol. Still photos
+    /// have no badge or shade. The cell's accessibility label carries the same information.
+    func showBadge(for photo: Photo?) {
+        let symbol = photo.flatMap { $0.isVideo ? "play.fill" : $0.isLive ? "livephoto" : nil }
+        badge.image = symbol.flatMap { UIImage(systemName: $0) }
+        badge.isHidden = symbol == nil
+        shade.isHidden = symbol == nil
+    }
 }
 
 final class PeriodCell: UICollectionViewCell {

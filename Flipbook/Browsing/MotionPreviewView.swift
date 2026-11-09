@@ -1,0 +1,152 @@
+import AVFoundation
+import Photos
+import UIKit
+
+/// Sound for videos. Only a video open in the viewer is ever heard: grid previews are always muted.
+enum VideoSound {
+    /// Whether an opened video plays with sound. Held in memory only, so the choice lasts while the app is
+    /// running, and a fresh launch (after it's closed from the app switcher, say) starts muted again.
+    static var isOn = false
+    private static var isAudible: Bool?
+
+    /// Call with `true` while an opened video is playing with sound, and `false` otherwise.
+    ///
+    /// Muted, the audio session mixes with other apps, so their music or podcast carries on, and it respects
+    /// the Ring/Silent switch. With sound, it switches to the playback category, which plays even in silent
+    /// mode and pauses other apps' audio, as a video app does once someone asks to hear it. Going back to
+    /// muted lets those apps resume.
+    static func route(audible: Bool) {
+        guard audible != isAudible else { return }
+        isAudible = audible
+        let session = AVAudioSession.sharedInstance()
+        if audible {
+            try? session.setCategory(.playback)
+            try? session.setActive(true)
+        } else {
+            try? session.setCategory(.ambient)
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}
+
+/// Plays a video, or the motion inside a Live Photo, on a loop: over a grid thumbnail, or full screen in the viewer. It stays
+/// transparent until the first frame is ready, then fades in, so the still thumbnail never flashes to black.
+///
+/// Live Photos play as plain video rather than through `PHLivePhotoView`, which is built for press-to-play
+/// and plays a haptic each time it starts: fine for a deliberate press, wrong for something passing by.
+final class MotionPreviewView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private var player: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    /// The item playing when `loops` is off, to recognise when it reaches the end.
+    private var singleItem: AVPlayerItem?
+    private var readiness: NSKeyValueObservation?
+    private weak var library: PhotoLibrary?
+    private var request = PHInvalidImageRequestID
+    /// Ignores a request that finishes after the preview was stopped or the cell reused.
+    private var token = UUID()
+    private(set) var isPlaying = false
+    /// Muted unless the viewer turns sound on for the one video it's showing. Grid previews never set it.
+    var isMuted = true { didSet { player?.isMuted = isMuted } }
+    /// Loops until stopped. Off, it plays once and fades back to the still underneath, as a Live Photo
+    /// does when you arrive on it in Photos.
+    var loops = true
+    /// Fills the tile in the grid; the viewer fits the whole video on screen instead.
+    var videoGravity: AVLayerVideoGravity {
+        get { playerLayer.videoGravity }
+        set { playerLayer.videoGravity = newValue }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        alpha = 0
+        playerLayer.videoGravity = .resizeAspectFill
+        isAccessibilityElement = false
+        // iOS pauses video when the app goes to the background; carry on when it comes back.
+        NotificationCenter.default.addObserver(self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc private func resume() { if isPlaying { player?.play() } }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func play(_ photo: Photo, library: PhotoLibrary) {
+        guard !isPlaying, photo.hasMotion else { return }
+        // Previews start in the muted audio mode, so they never interrupt other apps' audio.
+        if isMuted { VideoSound.route(audible: false) }
+        isPlaying = true
+        self.library = library
+        let token = UUID()
+        self.token = token
+        if photo.isVideo {
+            request = library.playerItem(for: photo) { [weak self] item in
+                guard let self, self.token == token, let item else { return }
+                self.start(item, token: token)
+            }
+        } else {
+            library.livePhotoVideo(for: photo) { [weak self] url in
+                guard let self, self.token == token, let url else { return }
+                self.start(AVPlayerItem(url: url), token: token)
+            }
+        }
+    }
+
+    private func start(_ item: AVPlayerItem, token: UUID) {
+        let player = AVQueuePlayer()
+        player.isMuted = isMuted
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        if loops {
+            looper = AVPlayerLooper(player: player, templateItem: item)
+        } else {
+            singleItem = item
+            player.insert(item, after: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(finished(_:)), name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        }
+        self.player = player
+        playerLayer.player = player
+        readiness = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            DispatchQueue.main.async { if self?.token == token { self?.fadeIn() } }
+        }
+        player.play()
+    }
+
+    func stop() {
+        guard isPlaying else { return }
+        isPlaying = false
+        token = UUID()
+        library?.cancel(request)
+        request = PHInvalidImageRequestID
+        readiness = nil
+        if let singleItem {
+            NotificationCenter.default.removeObserver(self, name: AVPlayerItem.didPlayToEndTimeNotification, object: singleItem)
+            self.singleItem = nil
+        }
+        player?.pause()
+        looper = nil
+        player = nil
+        playerLayer.player = nil
+        layer.removeAllAnimations()
+        alpha = 0
+    }
+
+    /// A play-once clip reached its end: fade back to the still, then release the player.
+    @objc private func finished(_ notification: Notification) {
+        // AVFoundation may post this off the main thread.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, notification.object as? AVPlayerItem === self.singleItem else { return }
+            let token = self.token
+            UIView.animate(withDuration: 0.3, animations: { self.alpha = 0 }) { _ in
+                if self.token == token { self.stop() }
+            }
+        }
+    }
+
+    private func fadeIn() {
+        guard isPlaying, alpha == 0 else { return }
+        UIView.animate(withDuration: 0.25) { self.alpha = 1 }
+    }
+}

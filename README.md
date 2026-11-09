@@ -10,11 +10,12 @@ The first launch opens the iOS photo-permission prompt. Allow selected photos or
 
 ## Browse
 
-- **Photo library:** a continuous, oldest-to-newest grid that opens at the latest photos at the bottom. A pinned header matches iOS Photos: the visible month as a large title beside a Liquid Glass menu button, the year and photo count beneath, and the system soft scroll edge where photos blur as they pass underneath. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
+- **Photo library:** a continuous, newest-first grid that opens at the latest photos at the top. A header names the album being browsed (Library, or the selected album) as small centred text beside a Liquid Glass menu button, over the system soft scroll edge where photos blur as they pass underneath. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
 - **Photo detail:** tap a thumbnail, swipe horizontally through photos, pinch or double-tap to enlarge, and pan while enlarged. Use Back, swipe down, or the native back gesture to return. Zoom back out before dismissing an enlarged photo.
 - **Photo books:** select Photo books in the top-right menu. Each year becomes a book, ordered January to December, with up to six photos per collage page. Open the cover and drag a page edge or use the page arrows to turn. Tap any photo to open the same viewer.
+- **Albums:** choose Album in the top-right menu to browse one album from iOS Photos, such as Favourites or an album a parent has set up, instead of the whole library. The grid, timescales and photo books all show just that album, and the header shows its name. Choose Library to return to every photo. The choice is remembered between launches. If the album is deleted or emptied, Flipbook returns to the whole library. Albums with no visible photos, including those outside a limited-access selection, are not listed.
 
-The layout adapts to iPad widths. The initial design and interaction testing focus on portrait iPhone; iPad also supports landscape. Live Photos display their still image; videos are not included in this version.
+The layout adapts to iPad widths. The initial design and interaction testing focus on portrait iPhone; iPad also supports landscape. All photos is a two-column masonry grid: each tile keeps roughly its photo's shape, with a small stable variation so the columns don't line up into rows. Videos show a small play symbol and Live Photos the Live Photo symbol in the top-right corner. Press and hold either to play it, with a light haptic tap, whatever the setting below. With **Motion previews** on in the view menu, videos and Live Photos play silently on a loop while they're on screen (up to four at once, and only from media already on the device). Live Photos play their motion as plain video, without the haptic that Apple's Live Photo player adds. It starts out matching Auto-Play Video Previews in Accessibility settings; once switched in the app, that choice sticks. Opening a video plays it on a loop, fitted to the screen. It starts muted; the speaker button at the top right turns sound on, and that choice carries to other videos until the app is closed. The grid itself never plays sound. Opening a Live Photo plays its motion once, silently, then settles on the photo.
 
 ## View-only boundary
 
@@ -27,7 +28,7 @@ Flipbook does not prevent leaving the app. Parents who want to keep a child insi
 ## Architecture
 
 - `App`: lifecycle and permission state.
-- `Library`: read-only PhotoKit boundary, cancellable image views and deterministic photo grouping.
+- `Library`: read-only PhotoKit boundary, album list and selection, cancellable image views and deterministic photo grouping.
 - `Browsing`: collection view, timeline scales, prefetching and source-thumbnail restoration.
 - `Viewer`: native UIKit zoom transition, horizontal paging, image magnification and VoiceOver actions.
 - `Books`: year covers, lazy page controllers, six-photo collage templates and native `UIPageViewController.pageCurl`.

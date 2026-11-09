@@ -1,0 +1,93 @@
+import UIKit
+
+/// A masonry ("waterfall") grid: equal-width columns where each tile keeps its photo's shape,
+/// and each tile goes into whichever column is currently shortest. The column ends stay ragged,
+/// so the grid reads as a loose collage rather than rows of squares.
+final class MasonryLayout: UICollectionViewLayout {
+    /// The height-to-width ratio for each item, such as 1.33 for a portrait photo.
+    var heightRatio: (IndexPath) -> CGFloat = { _ in 1 }
+    var spacing: CGFloat = 8
+
+    private var attributes: [UICollectionViewLayoutAttributes] = []
+    private var contentHeight: CGFloat = 0
+    private var tallestItem: CGFloat = 0
+
+    /// A tile's height ratio: the photo's own shape, nudged taller or shorter by a variation picked from
+    /// its identifier. Most camera photos share one shape, so without the nudge the columns line up
+    /// into rigid rows. The pick is stable, so a photo keeps its tile across launches and new photos.
+    /// The result stays between 0.66 (landscape) and 1.6 (tall portrait); the thumbnail is cropped to fit.
+    static func tileRatio(width: Int, height: Int, id: String) -> CGFloat {
+        guard width > 0, height > 0 else { return 1 }
+        // FNV-1a: a tiny hash that, unlike Swift's `hashValue`, gives the same answer on every launch.
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in id.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+        let variations: [CGFloat] = [0.8, 0.9, 1, 1.15, 1.3]
+        let ratio = CGFloat(height) / CGFloat(width) * variations[Int(hash % UInt64(variations.count))]
+        return min(max(ratio, 0.66), 1.6)
+    }
+
+    /// Two columns on iPhone, three on wider screens.
+    static func columns(for width: CGFloat) -> Int { width > 650 ? 3 : 2 }
+
+    /// Places tiles of the given height ratios into columns. Pure and deterministic, so it can be tested
+    /// without a collection view. Frames come out in placement order, and their `minY` never decreases.
+    static func frames(ratios: [CGFloat], width: CGFloat, columns: Int, spacing: CGFloat) -> [CGRect] {
+        guard columns > 0, width > 0 else { return [] }
+        let columnWidth = (width - spacing * CGFloat(columns + 1)) / CGFloat(columns)
+        var bottoms = Array(repeating: spacing, count: columns)
+        return ratios.map { ratio in
+            // `min` with `firstIndex` breaks ties to the left, so the first two photos sit side by side.
+            let column = bottoms.firstIndex(of: bottoms.min()!)!
+            let height = (columnWidth * ratio).rounded()
+            let frame = CGRect(x: spacing + CGFloat(column) * (columnWidth + spacing), y: bottoms[column], width: columnWidth, height: height)
+            bottoms[column] = frame.maxY + spacing
+            return frame
+        }
+    }
+
+    override func prepare() {
+        super.prepare()
+        guard let collectionView, collectionView.numberOfSections > 0 else { attributes = []; contentHeight = 0; return }
+        let count = collectionView.numberOfItems(inSection: 0)
+        let paths = (0..<count).map { IndexPath(item: $0, section: 0) }
+        let width = collectionView.bounds.width
+        let frames = Self.frames(ratios: paths.map(heightRatio), width: width, columns: Self.columns(for: width), spacing: spacing)
+        attributes = zip(paths, frames).map { path, frame in
+            let item = UICollectionViewLayoutAttributes(forCellWith: path)
+            item.frame = frame
+            return item
+        }
+        tallestItem = frames.map(\.height).max() ?? 0
+        contentHeight = (frames.map(\.maxY).max() ?? 0) + spacing
+    }
+
+    override var collectionViewContentSize: CGSize {
+        CGSize(width: collectionView?.bounds.width ?? 0, height: contentHeight)
+    }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        // Tiles are placed top-down, so their tops are sorted. A binary search skips everything that ends
+        // above the rect: no tile starting more than one tile-height above it can reach into it.
+        var low = 0, high = attributes.count
+        let earliestTop = rect.minY - tallestItem
+        while low < high {
+            let middle = (low + high) / 2
+            if attributes[middle].frame.minY < earliestTop { low = middle + 1 } else { high = middle }
+        }
+        var visible: [UICollectionViewLayoutAttributes] = []
+        for item in attributes[low...] {
+            if item.frame.minY > rect.maxY { break }
+            if item.frame.intersects(rect) { visible.append(item) }
+        }
+        return visible
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        indexPath.section == 0 && attributes.indices.contains(indexPath.item) ? attributes[indexPath.item] : nil
+    }
+
+    /// Scrolling keeps the layout; rotating or resizing the window recomputes it.
+    override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
+        newBounds.width != collectionView?.bounds.width
+    }
+}

@@ -31,6 +31,17 @@ final class PhotoOrganizationTests: XCTestCase {
         }
     }
 
+    func testVideoDurationsMatchPhotosFormat() {
+        func text(_ seconds: TimeInterval?) -> String? {
+            Photo(id: "v", date: nil, width: 1, height: 1, duration: seconds).durationText
+        }
+        XCTAssertNil(text(nil), "Still photos have no duration.")
+        XCTAssertEqual(text(9.4), "0:09")
+        XCTAssertEqual(text(13.6), "0:14", "Durations round to the nearest second.")
+        XCTAssertEqual(text(65), "1:05")
+        XCTAssertEqual(text(3723), "1:02:03", "An hour or more shows hours.")
+    }
+
     func testCollagesFitSmallPhonesAndIPadsWithoutOverlap() {
         for size in [CGSize(width: 220, height: 310), CGSize(width: 310, height: 480), CGSize(width: 590, height: 780)] {
             let area = CGRect(origin: CGPoint(x: 20, y: 58), size: size)

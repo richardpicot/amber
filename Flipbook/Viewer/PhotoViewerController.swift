@@ -6,6 +6,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private var currentIndex: Int
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
     private var back: UIButton!
+    /// Turns sound on or off for videos. Shown only while a video is on screen.
+    private var sound: UIButton!
     private var turning = false
     var onPhotoChanged: ((String) -> Void)?
     var currentPhoto: Photo { photos[currentIndex] }
@@ -62,11 +64,44 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         back.configuration?.background.backgroundColor = UIColor(white: 0.12, alpha: 1)
         back.accessibilityIdentifier = "closePhoto"
         view.addSubview(back)
+        sound = circleButton(symbol: "speaker.slash.fill", title: "Unmute") { [weak self] in self?.toggleSound() }
+        sound.configuration?.baseForegroundColor = .white
+        sound.configuration?.background.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        sound.accessibilityIdentifier = "videoSound"
+        view.addSubview(sound)
         NSLayoutConstraint.activate([
             back.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
-            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4)
+            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            sound.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
+            sound.topAnchor.constraint(equalTo: back.topAnchor)
         ])
         photoChanged()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Also covers a swipe-to-close that was started and then cancelled.
+        updateSound()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Back to the grid, where previews are always muted.
+        VideoSound.route(audible: false)
+    }
+
+    /// Videos open muted. The choice carries across videos for as long as the app keeps running.
+    private func toggleSound() {
+        VideoSound.isOn.toggle()
+        currentPage?.setMuted(!VideoSound.isOn)
+        updateSound()
+    }
+
+    private func updateSound() {
+        sound.isHidden = !currentPhoto.isVideo
+        sound.configuration?.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill")
+        sound.accessibilityLabel = VideoSound.isOn ? "Mute" : "Unmute"
+        VideoSound.route(audible: currentPhoto.isVideo && VideoSound.isOn)
     }
 
     private func page(_ index: Int) -> PhotoDetailPage {
@@ -87,7 +122,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         return true
     }
 
-    private func photoChanged() { onPhotoChanged?(currentPhoto.id) }
+    private func photoChanged() {
+        updateSound()
+        onPhotoChanged?(currentPhoto.id)
+    }
 
     func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
         guard let current = viewController as? PhotoDetailPage, current.index > 0 else { return nil }
@@ -112,6 +150,9 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
     private let library: PhotoLibrary
     private let scroll = UIScrollView()
     private let photoView = PhotoImageView()
+    /// Plays a video on a loop over its first frame while this page is on screen, or a Live Photo's
+    /// motion once each time the page appears.
+    private var video: MotionPreviewView?
     private var requestedSize = CGSize.zero
     var onNext: (() -> Bool)?
     var onPrevious: (() -> Bool)?
@@ -146,6 +187,15 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
             UIAccessibilityCustomAction(name: "Next photo") { [weak self] _ in self?.onNext?() ?? false },
             UIAccessibilityCustomAction(name: "Previous photo") { [weak self] _ in self?.onPrevious?() ?? false }
         ]
+        if photo.hasMotion {
+            let video = MotionPreviewView()
+            video.videoGravity = .resizeAspect
+            video.loops = photo.isVideo
+            // Inside the zoomable photo, so the video zooms with it.
+            photoView.addSubview(video)
+            video.pin(to: photoView)
+            self.video = video
+        }
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
         doubleTap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(doubleTap)
@@ -160,6 +210,23 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate {
         scroll.contentSize = scroll.bounds.size
         let scale = view.window?.screen.scale ?? 3
         photoView.show(photo, library: library, size: CGSize(width: scroll.bounds.width * scale * 2, height: scroll.bounds.height * scale * 2), fullSize: true)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Live Photos always play silently; only videos have the sound button.
+        video?.isMuted = !(photo.isVideo && VideoSound.isOn)
+        video?.play(photo, library: library)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        video?.stop()
+    }
+
+    func setMuted(_ muted: Bool) {
+        guard photo.isVideo else { return }
+        video?.isMuted = muted
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { photoView }

@@ -5,11 +5,34 @@ struct Photo: Hashable, Sendable {
     let date: Date?
     let width: Int
     let height: Int
+    /// Length in seconds for a video; `nil` for a still photo.
+    var duration: TimeInterval? = nil
+    /// A Live Photo: a still with a few seconds of motion around it.
+    var isLive = false
+
+    var isVideo: Bool { duration != nil }
+    /// Videos and Live Photos can play a silent motion preview in the grid.
+    var hasMotion: Bool { isVideo || isLive }
+
+    /// A video's length in the iOS Photos format, such as "0:14" or "1:02:03". VoiceOver reads it as part
+    /// of the photo's title; the grid marks videos with a play symbol instead.
+    var durationText: String? {
+        guard let duration else { return nil }
+        let length = Duration.seconds(duration.rounded())
+        return length.formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
 
     var accessibleTitle: String {
-        guard let date else { return "Photo, date unknown" }
-        return "Photo, \(date.formatted(date: .long, time: .omitted))"
+        let kind = durationText.map { "Video, \($0)" } ?? (isLive ? "Live Photo" : "Photo")
+        guard let date else { return "\(kind), date unknown" }
+        return "\(kind), \(date.formatted(date: .long, time: .omitted))"
     }
+}
+
+/// An iOS Photos album that can be browsed instead of the whole library.
+struct PhotoAlbum: Hashable, Sendable {
+    let id: String
+    let title: String
 }
 
 struct PhotoGroup: Sendable {

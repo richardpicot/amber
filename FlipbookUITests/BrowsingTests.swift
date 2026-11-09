@@ -5,6 +5,9 @@ final class BrowsingTests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
+        // Start from the whole library, whatever album an earlier run selected. A launch argument
+        // overrides the saved UserDefaults value for this launch, and the app then clears it.
+        app.launchArguments += ["-selectedAlbumID", ""]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fullAccess = springboard.buttons["Allow Full Access"]
@@ -15,19 +18,18 @@ final class BrowsingTests: XCTestCase {
 
     func testPhotoPagingAndReturn() throws {
         let app = launch()
-        let first = visibleCell(app, prefix: "photo-")
+        // The grid is newest first and opens at the top, so its first cell is the newest photo.
+        let first = app.cells["photo-0-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.tap()
         XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
         // The viewer draws no position label; the photo's accessibility value carries "N of M" for VoiceOver.
         let photo = app.descendants(matching: .any).matching(identifier: "photoDetail").firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
-        let parts = try XCTUnwrap(photo.value as? String).components(separatedBy: " of ")
-        let count = try XCTUnwrap(Int(parts[0]))
-        let total = try XCTUnwrap(Int(parts.last ?? ""))
-        XCTAssertEqual(count, total, "The library opens at its newest photo, at the bottom.")
-        app.swipeRight()
-        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "\(count - 1) of"), evaluatedWith: photo)
+        let position = try XCTUnwrap(photo.value as? String)
+        XCTAssertTrue(position.hasPrefix("1 of"), "The newest photo is first. Found \(position).")
+        app.swipeLeft()
+        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "2 of"), evaluatedWith: photo)
         waitForExpectations(timeout: 3)
         app.buttons["closePhoto"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
@@ -90,15 +92,15 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
     }
 
-    func testMonthChromeTracksScrolling() {
+    func testHeaderNamesLibrary() {
         let app = launch()
-        let title = app.staticTexts["visibleMonth"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let album = app.staticTexts["libraryAlbum"]
+        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        XCTAssertEqual(album.label, "Library", "With no album selected, the header names the whole library.")
         XCTAssertFalse(app.staticTexts["Your photos"].exists)
-        let initialContext = app.staticTexts["libraryDateContext"].label
-        screenshot("Month chrome", app: app)
+        screenshot("Library header", app: app)
         for _ in 0..<3 { app.collectionViews["photoLibrary"].swipeDown() }
-        XCTAssertNotEqual(app.staticTexts["libraryDateContext"].label, initialContext)
+        XCTAssertEqual(album.label, "Library", "The header stays put while scrolling.")
         XCTAssertTrue(app.buttons["viewOptions"].isHittable)
     }
 

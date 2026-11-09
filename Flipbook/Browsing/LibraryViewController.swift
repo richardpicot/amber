@@ -1,7 +1,7 @@
 import Photos
 import UIKit
 
-final class LibraryViewController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UICollectionViewDataSourcePrefetching {
+final class LibraryViewController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UICollectionViewDataSourcePrefetching, UIGestureRecognizerDelegate {
     private enum Item {
         case photo(Photo), period(PhotoGroup), book(PhotoGroup, Int)
         var photo: Photo? {
@@ -11,6 +11,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private struct Section { let title: String; let items: [Item] }
     private let library: PhotoLibrary
     private let layout = UICollectionViewFlowLayout()
+    /// All photos uses a two-column masonry grid; years, months and the bookshelf use the flow layout.
+    private let masonry = MasonryLayout()
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
     private var permission: PermissionViewController?
     private var sections: [Section] = []
@@ -18,18 +20,32 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var books = false
     private var lastIDs: [String] = []
     private var observer: NSObjectProtocol?
+    private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
+    /// The tile being pressed and held, which plays whatever the motion previews setting.
+    private var heldPath: IndexPath?
+    /// A tap felt when a press and hold starts a video or Live Photo, as in Photos.
+    private lazy var holdFeedback = UIImpactFeedbackGenerator(style: .medium, view: collection)
     private var lastWidth: CGFloat = 0
     private var timelinePhotos: [Photo] = []
-    private var scrollToLatestOnLayout = false
+    private var scrollToTopOnLayout = false
+    /// The person's own on/off choice for motion previews, or `nil` until they make one.
+    private var motionPreviewsChoice = UserDefaults.standard.object(forKey: LibraryViewController.motionPreviewsKey) as? Bool
+    private static let motionPreviewsKey = "motionPreviews"
+    /// Videos and Live Photos play silently in the grid as they scroll into view. Until the person chooses,
+    /// this follows Settings › Accessibility › Motion › Auto-Play Video Previews, including later changes to it.
+    private var motionPreviews: Bool { motionPreviewsChoice ?? UIAccessibility.isVideoAutoplayEnabled }
+    /// A safety limit on previews playing at once, to spare battery and decoding work. A phone screen
+    /// rarely shows more than this many videos at a time.
+    private static let maxMotionPreviews = 4
     private lazy var header = PhotoLibraryHeader(scrollView: collection)
     private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
     override var preferredStatusBarStyle: UIStatusBarStyle { isPhotoMode ? .lightContent : .default }
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    deinit { [observer, autoplayObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -51,6 +67,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         view.addSubview(collection)
         collection.pin(to: view)
         collection.topEdgeEffect.style = .soft
+        masonry.heightRatio = { [weak self] path in
+            guard let self, let photo = self.sections[path.section].items[path.item].photo else { return 1 }
+            return MasonryLayout.tileRatio(width: photo.width, height: photo.height, id: photo.id)
+        }
         view.addSubview(header)
         header.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -60,11 +80,20 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         ])
         header.isHidden = true
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+        hold.minimumPressDuration = 0.3
+        hold.delegate = self
+        collection.addGestureRecognizer(hold)
         menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
+        // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
+        autoplayObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.updateMenu()
+            self?.updateMotionPreviews()
+        }
         libraryChanged()
     }
 
@@ -73,24 +102,32 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateChromeStyle()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        updateMotionPreviews()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stopMotionPreviews()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if lastWidth != collection.bounds.width {
             lastWidth = collection.bounds.width
-            layout.invalidateLayout()
+            collection.collectionViewLayout.invalidateLayout()
         }
         if isPhotoMode {
             // The grid starts below the header and scrolls up behind it, into the soft scroll edge.
             let insets = UIEdgeInsets(top: header.frame.maxY, left: 0, bottom: view.safeAreaInsets.bottom + 8, right: 0)
             if collection.contentInset != insets { collection.contentInset = insets }
         }
-        if scrollToLatestOnLayout && collection.bounds.width > 0 && !sections.isEmpty {
-            scrollToLatestOnLayout = false
+        if scrollToTopOnLayout && collection.bounds.width > 0 && !sections.isEmpty {
+            scrollToTopOnLayout = false
             collection.layoutIfNeeded()
-            let bottom = max(-collection.adjustedContentInset.top, collection.contentSize.height - collection.bounds.height + collection.adjustedContentInset.bottom)
-            collection.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+            collection.setContentOffset(CGPoint(x: 0, y: -collection.adjustedContentInset.top), animated: false)
         }
-        updateVisibleMonth()
     }
 
     private func libraryChanged() {
@@ -121,14 +158,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             permission?.view.removeFromSuperview()
             permission?.removeFromParent()
             permission = nil
-            if changed || sections.isEmpty { rebuild() }
+            // Albums can change without the visible photos changing, so the menu always refreshes.
+            if changed || sections.isEmpty { rebuild() } else { updateMenu(); updateHeader() }
         }
     }
 
     private func rebuild(anchor: String? = nil) {
-        timelinePhotos = Array(library.photos.reversed())
-        let years = PhotoGrouping.groups(library.photos, by: .year)
-        let timelineYears = PhotoGrouping.groups(timelinePhotos, by: .year)
+        // Newest first, as in Instagram or Substack: the grid opens on the latest photos at the top.
+        timelinePhotos = library.photos
+        let years = PhotoGrouping.groups(timelinePhotos, by: .year)
         if books {
             sections = [Section(title: "", items: years.enumerated().map { .book($0.element, $0.offset) })]
         } else {
@@ -136,23 +174,25 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             case .all:
                 sections = [Section(title: "", items: timelinePhotos.map(Item.photo))]
             case .months:
-                sections = timelineYears.map { year in Section(title: year.title, items: PhotoGrouping.groups(year.photos, by: .month).map(Item.period)) }
+                sections = years.map { year in Section(title: year.title, items: PhotoGrouping.groups(year.photos, by: .month).map(Item.period)) }
             case .years:
-                sections = [Section(title: "", items: timelineYears.map(Item.period))]
+                sections = [Section(title: "", items: years.map(Item.period))]
             }
         }
         library.stopCaching()
         updateChromeStyle()
+        let target: UICollectionViewLayout = !books && scale == .all ? masonry : layout
+        if collection.collectionViewLayout !== target { collection.setCollectionViewLayout(target, animated: false) }
         collection.reloadData()
-        layout.invalidateLayout()
+        collection.collectionViewLayout.invalidateLayout()
         collection.layoutIfNeeded()
         if let anchor, path(for: anchor) != nil { reveal(anchor) }
-        else if books { collection.setContentOffset(CGPoint(x: 0, y: -collection.adjustedContentInset.top), animated: false) }
-        else { scrollToLatestOnLayout = true }
+        else { scrollToTopOnLayout = true }
         view.setNeedsLayout()
         view.layoutIfNeeded()
-        updateVisibleMonth()
+        updateHeader()
         updateMenu()
+        updateMotionPreviews()
     }
 
     /// Photo mode swaps the navigation bar for `PhotoLibraryHeader` over a black grid, like iOS Photos.
@@ -179,19 +219,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         } ?? collection.indexPathsForVisibleItems.sorted().last
     }
 
-    private func updateVisibleMonth() {
-        guard isPhotoMode, let path = leadingVisiblePath(), sections.indices.contains(path.section),
-              sections[path.section].items.indices.contains(path.item) else { return }
-        let photo = sections[path.section].items[path.item].photo
-        let month = photo?.date?.formatted(.dateTime.month(.wide)) ?? "Undated"
-        let year = photo?.date?.formatted(.dateTime.year()) ?? "Date unknown"
-        let count = library.photos.count.formatted()
-        let detail = "\(year) · \(count) \(library.authorization == .limited ? "selected photos" : "photos")"
-        header.title.text = month
-        header.subtitle.text = detail
+    /// The header names what's being browsed: "Library", or the selected album.
+    private func updateHeader() {
+        header.showAlbum(library.selectedAlbum?.title ?? "Library")
     }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateVisibleMonth() }
 
     private func updateMenu() {
         let browse = UIMenu(options: .displayInline, children: [
@@ -211,13 +242,116 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 self.rebuild(anchor: anchor)
             }
         })
-        menuButton.menu = UIMenu(title: "Browse your memories", children: books ? [browse] : [browse, timescales])
+        var children: [UIMenuElement] = [browse]
+        if let albums = albumMenu() { children.append(albums) }
+        if !books { children.append(timescales); children.append(motionMenu()) }
+        menuButton.menu = UIMenu(title: "Browse your memories", children: children)
         header.menuButton.menu = menuButton.menu
+    }
+
+    /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
+    /// flips it, their choice is saved and wins over the system setting.
+    private func motionMenu() -> UIMenu {
+        let toggle = UIAction(title: "Motion previews", subtitle: "Videos and Live Photos play as you scroll",
+                              image: UIImage(systemName: "livephoto"), state: motionPreviews ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            let choice = !self.motionPreviews
+            self.motionPreviewsChoice = choice
+            UserDefaults.standard.set(choice, forKey: Self.motionPreviewsKey)
+            self.updateMenu()
+            self.updateMotionPreviews()
+        }
+        return UIMenu(options: .displayInline, children: [toggle])
+    }
+
+    /// Plays videos and Live Photos while any part of them is on screen, and stops them once they've left.
+    /// A preview that's playing keeps playing until its tile scrolls away, so previews don't flicker on
+    /// and off mid-scroll. New previews start nearest the middle of the screen first, up to a limit.
+    /// Runs on every scroll, so it only looks at the handful of cells on screen.
+    private func updateMotionPreviews() {
+        let enabled = motionPreviews && isPhotoMode && scale == .all
+            && view.window != nil && presentedViewController == nil
+        let viewport = collection.bounds
+        var waiting: [(cell: PhotoCell, photo: Photo, distance: CGFloat)] = []
+        var playing = 0
+        for path in collection.indexPathsForVisibleItems {
+            guard let cell = collection.cellForItem(at: path) as? PhotoCell else { continue }
+            // A held tile keeps playing until the finger lifts, even with motion previews off.
+            if path == heldPath { if cell.motion.isPlaying { playing += 1 }; continue }
+            guard enabled, sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
+                  case .photo(let photo) = sections[path.section].items[path.item], photo.hasMotion,
+                  cell.frame.intersects(viewport) else { cell.motion.stop(); continue }
+            if cell.motion.isPlaying { playing += 1 }
+            else { waiting.append((cell, photo, abs(cell.frame.midY - viewport.midY))) }
+        }
+        for next in waiting.sorted(by: { $0.distance < $1.distance }).prefix(max(0, Self.maxMotionPreviews - playing)) {
+            next.cell.motion.play(next.photo, library: library)
+        }
+    }
+
+    private func stopMotionPreviews() {
+        for case let cell as PhotoCell in collection.visibleCells { cell.motion.stop() }
+    }
+
+    /// Lets the person choose which album the grid and photo books show. Hidden when there are no albums.
+    private func albumMenu() -> UIMenu? {
+        guard !library.albums.isEmpty else { return nil }
+        let selected = library.selectedAlbum
+        let wholeLibrary = UIAction(title: "Library", image: UIImage(systemName: "photo.on.rectangle"),
+                                    state: selected == nil ? .on : .off) { [weak self] _ in self?.library.selectAlbum(nil) }
+        let albums = library.albums.map { album in
+            UIAction(title: album.title, image: UIImage(systemName: "rectangle.stack"),
+                     state: album == selected ? .on : .off) { [weak self] _ in self?.library.selectAlbum(album) }
+        }
+        return UIMenu(title: "Album", subtitle: selected?.title ?? "Library", image: UIImage(systemName: "rectangle.stack"),
+                      children: [UIMenu(options: .displayInline, children: [wholeLibrary]),
+                                 UIMenu(options: .displayInline, children: albums)])
     }
 
     private func visibleAnchor() -> String? {
         guard let path = leadingVisiblePath() else { return nil }
         return sections[path.section].items[path.item].photo?.id
+    }
+
+    /// The video or Live Photo at a point in the grid, if there is one there.
+    private func motionItem(at point: CGPoint) -> (path: IndexPath, photo: Photo)? {
+        guard let path = collection.indexPathForItem(at: point), sections.indices.contains(path.section),
+              sections[path.section].items.indices.contains(path.item),
+              case .photo(let photo) = sections[path.section].items[path.item], photo.hasMotion else { return nil }
+        return (path, photo)
+    }
+
+    /// Press and hold only engages on videos and Live Photos, so holding a still photo still opens it on release.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer is UILongPressGestureRecognizer else { return true }
+        return motionItem(at: gestureRecognizer.location(in: collection)) != nil
+    }
+
+    /// Warms up the haptic engine as a finger lands on a video or Live Photo, so the tap is felt the
+    /// moment the press and hold starts playback rather than a beat later.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer is UILongPressGestureRecognizer, motionItem(at: touch.location(in: collection)) != nil {
+            holdFeedback.prepare()
+        }
+        return true
+    }
+
+    /// Press and hold a video or Live Photo to play it, as in Photos, whether or not motion previews are on.
+    /// When the finger lifts, the motion previews setting decides whether it carries on playing.
+    @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            guard let item = motionItem(at: gesture.location(in: collection)),
+                  let cell = collection.cellForItem(at: item.path) as? PhotoCell else { return }
+            heldPath = item.path
+            holdFeedback.impactOccurred(at: gesture.location(in: collection))
+            cell.motion.play(item.photo, library: library)
+        case .ended, .cancelled, .failed:
+            heldPath = nil
+            updateMotionPreviews()
+        default:
+            break
+        }
     }
 
     @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
@@ -270,9 +404,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         switch sections[indexPath.section].items[indexPath.item] {
         case .photo(let photo):
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "photo", for: indexPath) as! PhotoCell
-            let size = self.collectionView(collectionView, layout: layout, sizeForItemAt: indexPath)
+            let size = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.size ?? CGSize(width: 200, height: 200)
             let scale = view.window?.screen.scale ?? 3
             cell.photoView.show(photo, library: library, size: CGSize(width: size.width * scale, height: size.height * scale))
+            cell.showBadge(for: photo)
             cell.accessibilityLabel = photo.accessibleTitle
             cell.accessibilityIdentifier = "photo-\(indexPath.section)-\(indexPath.item)"
             return cell
@@ -303,6 +438,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 return (self.collection.cellForItem(at: path) as? PhotoCell)?.photoView
             }
             present(viewer, animated: true)
+            stopMotionPreviews()
         case .book(let group, let index):
             let reader = BookViewController(group: group, colorIndex: index, library: library)
             if !UIAccessibility.isReduceMotionEnabled {
@@ -314,6 +450,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             }
             navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
         }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMotionPreviews() }
+
+    func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        (cell as? PhotoCell)?.motion.stop()
     }
 
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
@@ -337,22 +479,18 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let itemWidth = floor((width - 44 - (columns - 1) * 24) / columns)
             return CGSize(width: itemWidth, height: itemWidth * 1.5 + 52)
         }
-        if scale != .all {
-            let columns: CGFloat = width > 650 ? 3 : 2
-            let itemWidth = floor((width - 32 - (columns - 1) * 12) / columns)
-            return CGSize(width: itemWidth, height: itemWidth * (scale == .years ? 1.3 : 1.12))
-        }
-        let columns: CGFloat = width > 650 ? 6 : 3
-        let side = (width - (columns - 1)) / columns
-        return CGSize(width: side, height: side)
+        // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes.
+        let columns: CGFloat = width > 650 ? 3 : 2
+        let itemWidth = floor((width - 32 - (columns - 1) * 12) / columns)
+        return CGSize(width: itemWidth, height: itemWidth * (scale == .years ? 1.3 : 1.12))
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
-        let side: CGFloat = books ? 22 : (scale == .all ? 0 : 16)
-        return .init(top: 0, left: side, bottom: books ? 24 : (scale == .all ? 0 : 12), right: side)
+        let side: CGFloat = books ? 22 : 16
+        return .init(top: 0, left: side, bottom: books ? 24 : 12, right: side)
     }
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : (scale == .all ? 1 : 12) }
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat { books ? 24 : (scale == .all ? 1 : 12) }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : 12 }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat { books ? 24 : 12 }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
         let factor = min(traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1.5 : 1, 1.5)
         if !books { return .zero }
