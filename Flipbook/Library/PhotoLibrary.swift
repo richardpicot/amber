@@ -1,6 +1,33 @@
 import AVFoundation
+import Network
+import os
 import Photos
 import UIKit
+
+/// Media request timings and outcomes, for diagnosing slow or missing photos and videos on a real
+/// library. Debug level, so it costs almost nothing unless someone is watching the console.
+/// Photo identifiers are deliberately never logged.
+private let mediaLog = Logger(subsystem: "com.flipbook.app", category: "media")
+
+/// Whether Flipbook may download from iCloud things the person hasn't opened: grid previews of videos and
+/// Live Photos, and the photos either side in the viewer. Only on Wi-Fi or wired connections, not on mobile
+/// data, a personal hotspot or in Low Data Mode. Whatever someone opens always downloads.
+enum AutomaticDownloads {
+    private static let monitor = NWPathMonitor()
+    private static let isAllowed = OSAllocatedUnfairLock(initialState: false)
+
+    static var allowed: Bool { isAllowed.withLock { $0 } }
+
+    /// Starts watching the network. Safe to call more than once.
+    static func start() { _ = started }
+    private static let started: Void = {
+        monitor.pathUpdateHandler = { path in
+            let allowed = path.status == .satisfied && !path.isExpensive && !path.isConstrained
+            isAllowed.withLock { $0 = allowed }
+        }
+        monitor.start(queue: DispatchQueue(label: "app.flipbook.network", qos: .utility))
+    }()
+}
 
 /// The only PhotoKit boundary. Intentionally exposes no mutation, export, or sharing operations.
 final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
@@ -14,10 +41,17 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var selectedAlbum: PhotoAlbum?
     private var selectedAlbumID = UserDefaults.standard.string(forKey: PhotoLibrary.selectedAlbumKey)
     private static let selectedAlbumKey = "selectedAlbumID"
+    /// Leaves screenshots and screen recordings out of the grid, photo books and album list. Remembered between launches.
+    private(set) var excludesScreenCaptures = UserDefaults.standard.bool(forKey: PhotoLibrary.excludesScreenCapturesKey)
+    private static let excludesScreenCapturesKey = "excludeScreenshots"
+    /// How many screenshots and screen recordings the last fetch left out, so an empty screen can say why.
+    private(set) var hiddenScreenCaptureCount = 0
     private(set) var isLoading = false
     private let manager = PHCachingImageManager()
     private var assets: [String: PHAsset] = [:]
     private let fetchQueue = DispatchQueue(label: "app.flipbook.photos", qos: .userInitiated)
+    /// Live Photo video lookups and file copies, kept off the main thread.
+    private let mediaQueue = DispatchQueue(label: "app.flipbook.media", qos: .userInitiated)
     private var generation = 0
     private var hasLoaded = false
 
@@ -25,6 +59,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 
     override init() {
         super.init()
+        AutomaticDownloads.start()
         Self.clearLivePhotoVideos()
         PHPhotoLibrary.shared().register(self)
     }
@@ -49,6 +84,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             photos = []
             albums = []
             selectedAlbum = nil
+            hiddenScreenCaptureCount = 0
             assets = [:]
             hasLoaded = false
             isLoading = false
@@ -75,14 +111,29 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         reload()
     }
 
+    /// Shows or hides screenshots and screen recordings everywhere in the app.
+    func excludeScreenCaptures(_ exclude: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard exclude != excludesScreenCaptures else { return }
+        excludesScreenCaptures = exclude
+        UserDefaults.standard.set(exclude, forKey: Self.excludesScreenCapturesKey)
+        reload()
+    }
+
+    /// Screenshots and screen recordings, which PhotoKit marks with a media subtype.
+    static func isScreenCapture(_ subtypes: PHAssetMediaSubtype) -> Bool {
+        !subtypes.isDisjoint(with: [.photoScreenshot, .videoScreenRecording])
+    }
+
     private func reload() {
         generation += 1
         let requestGeneration = generation
         let albumID = selectedAlbumID
+        let excluding = excludesScreenCaptures
         isLoading = true
         notify()
         fetchQueue.async { [weak self] in
-            let albums = Self.fetchAlbums()
+            let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
             // A deleted or emptied album falls back to the whole library.
             let album = albums.first { $0.id == albumID }
             let collection = album.flatMap {
@@ -93,7 +144,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             let result = collection.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
             var photos: [Photo] = []
             var assets: [String: PHAsset] = [:]
+            var hidden = 0
             result.enumerateObjects { asset, _, _ in
+                // Filtered here rather than in the fetch predicate: this loop already visits every asset,
+                // and it can count what it hides for the empty screen.
+                if excluding && Self.isScreenCapture(asset.mediaSubtypes) { hidden += 1; return }
                 photos.append(Photo(id: asset.localIdentifier, date: asset.creationDate, width: asset.pixelWidth, height: asset.pixelHeight,
                                     duration: asset.mediaType == .video ? asset.duration : nil,
                                     isLive: asset.mediaSubtypes.contains(.photoLive)))
@@ -104,6 +159,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 self.photos = photos
                 self.assets = assets
                 self.albums = albums
+                self.hiddenScreenCaptureCount = hidden
                 self.selectedAlbum = collection == nil ? nil : album
                 if self.selectedAlbum == nil, self.selectedAlbumID != nil {
                     self.selectedAlbumID = nil
@@ -127,15 +183,24 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     /// Read-only album fetch. Albums without a visible photo are left out, which also covers
-    /// albums whose photos aren't shared with Flipbook under limited access.
-    private static func fetchAlbums() -> [PhotoAlbum] {
-        // One item is enough to know an album isn't empty.
+    /// albums whose photos aren't shared with Flipbook under limited access, and, while screenshots
+    /// are excluded, albums of nothing but screenshots.
+    private static func fetchAlbums(excludingScreenCaptures excluding: Bool) -> [PhotoAlbum] {
+        // One item is enough to know an album isn't empty. When excluding screenshots, look until the
+        // first item that isn't one; fetch results load lazily, so this stops early in practice.
         let options = mediaOptions()
-        options.fetchLimit = 1
+        if !excluding { options.fetchLimit = 1 }
+        func hasVisibleItem(_ collection: PHAssetCollection) -> Bool {
+            var found = false
+            PHAsset.fetchAssets(in: collection, options: options).enumerateObjects { asset, _, stop in
+                if !excluding || !isScreenCapture(asset.mediaSubtypes) { found = true; stop.pointee = true }
+            }
+            return found
+        }
         func albums(_ collections: PHFetchResult<PHAssetCollection>) -> [PhotoAlbum] {
             var result: [PhotoAlbum] = []
             collections.enumerateObjects { collection, _, _ in
-                guard PHAsset.fetchAssets(in: collection, options: options).firstObject != nil else { return }
+                guard hasVisibleItem(collection) else { return }
                 result.append(PhotoAlbum(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled album"))
             }
             return result
@@ -147,59 +212,120 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     @discardableResult
-    func image(for photo: Photo, size: CGSize, fullSize: Bool = false,
+    func image(for photo: Photo, size: CGSize, fullSize: Bool = false, progress: ((Double) -> Void)? = nil,
                completion: @escaping (UIImage?, Bool, Bool) -> Void) -> PHImageRequestID {
         guard let asset = assets[photo.id] else { completion(nil, true, true); return PHInvalidImageRequestID }
-        let options = PHImageRequestOptions()
-        options.isNetworkAccessAllowed = true
-        options.deliveryMode = .opportunistic
-        options.resizeMode = .fast
-        let pixels = CGSize(width: max(1, min(size.width, 4096)), height: max(1, min(size.height, 4096)))
+        let pixels = Self.clamped(size)
+        let started = Date()
+        let options = Self.imageOptions()
+        options.progressHandler = Self.reporting(progress)
         return manager.requestImage(for: asset, targetSize: pixels, contentMode: fullSize ? .aspectFit : .aspectFill, options: options) { image, info in
             let final = !(info?[PHImageResultIsDegradedKey] as? Bool ?? false)
             let failed = info?[PHImageErrorKey] != nil || (final && image == nil)
+            if fullSize {
+                let pixelsBack = image.map { "\(Int($0.size.width * $0.scale))×\(Int($0.size.height * $0.scale))" } ?? "none"
+                mediaLog.debug("viewer image \(final ? "final" : "degraded", privacy: .public) \(pixelsBack, privacy: .public) of \(Int(pixels.width))×\(Int(pixels.height)) asked, after \(Self.ms(since: started)) ms, inCloud=\(info?[PHImageResultIsInCloudKey] as? Bool ?? false), error=\(String(describing: info?[PHImageErrorKey]), privacy: .public)")
+            }
             DispatchQueue.main.async { completion(image, final, failed) }
         }
     }
 
-    /// A video to play as a silent preview. Previews only use videos already on the device, so scrolling
-    /// never downloads from iCloud; an iCloud-only video keeps its still thumbnail.
+    /// A video to play. With `allowingDownload` off, only a video already on the device plays, and an
+    /// iCloud-only one keeps its still. `fullScreen` lets PhotoKit pick a quality for the viewer; grid
+    /// previews ask for a medium one, which is smaller to download and decode.
     @discardableResult
-    func playerItem(for photo: Photo, completion: @escaping (AVPlayerItem?) -> Void) -> PHImageRequestID {
+    func playerItem(for photo: Photo, allowingDownload: Bool, fullScreen: Bool, progress: ((Double) -> Void)? = nil,
+                    completion: @escaping (AVPlayerItem?) -> Void) -> PHImageRequestID {
         guard let asset = assets[photo.id], asset.mediaType == .video else { completion(nil); return PHInvalidImageRequestID }
         let options = PHVideoRequestOptions()
-        options.isNetworkAccessAllowed = false
-        options.deliveryMode = .mediumQualityFormat
-        return manager.requestPlayerItem(forVideo: asset, options: options) { item, _ in
+        options.isNetworkAccessAllowed = allowingDownload
+        options.deliveryMode = fullScreen ? .automatic : .mediumQualityFormat
+        options.progressHandler = Self.reporting(progress)
+        let started = Date()
+        return manager.requestPlayerItem(forVideo: asset, options: options) { item, info in
+            mediaLog.debug("video \(item == nil ? "unavailable" : "ready", privacy: .public) after \(Self.ms(since: started)) ms, download=\(allowingDownload), fullScreen=\(fullScreen), inCloud=\(info?[PHImageResultIsInCloudKey] as? Bool ?? false), error=\(String(describing: info?[PHImageErrorKey]), privacy: .public)")
             DispatchQueue.main.async { completion(item) }
         }
     }
 
     /// The few seconds of video inside a Live Photo, to loop silently like a video preview. PhotoKit only
     /// hands this over as a file, so it's copied into a private temporary folder that Flipbook clears on
-    /// launch and when photo access is revoked. Device-only, as with `playerItem(for:completion:)`.
-    func livePhotoVideo(for photo: Photo, completion: @escaping (URL?) -> Void) {
-        guard let asset = assets[photo.id], asset.mediaSubtypes.contains(.photoLive),
-              let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .pairedVideo }) else { completion(nil); return }
-        let folder = Self.livePhotoVideoFolder
-        // Identifiers contain "/", so turn them into a safe file name.
-        let file = folder.appendingPathComponent(photo.id.replacingOccurrences(of: "/", with: "_")).appendingPathExtension("mov")
-        if FileManager.default.fileExists(atPath: file.path) { completion(file); return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // Write to a unique name, then move into place, so a half-written file is never played.
-        let partial = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
-        let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = false
-        PHAssetResourceManager.default().writeData(for: resource, toFile: partial, options: options) { error in
-            let manager = FileManager.default
-            if error == nil, (try? manager.moveItem(at: partial, to: file)) == nil { try? manager.removeItem(at: partial) }
-            let ready = manager.fileExists(atPath: file.path)
-            DispatchQueue.main.async { completion(ready ? file : nil) }
+    /// launch and when photo access is revoked. Downloads from iCloud only when `allowingDownload`.
+    func livePhotoVideo(for photo: Photo, allowingDownload: Bool, progress: ((Double) -> Void)? = nil,
+                        completion: @escaping (URL?) -> Void) {
+        guard let asset = assets[photo.id], asset.mediaSubtypes.contains(.photoLive) else { completion(nil); return }
+        let started = Date()
+        // Looking up an asset's resources reads its metadata, which PhotoKit may load on demand. On the
+        // main thread that stalls scrolling, so the lookup and file work happen on a background queue.
+        mediaQueue.async {
+            func finish(_ url: URL?, _ outcome: String) {
+                mediaLog.debug("live photo video \(outcome, privacy: .public) after \(Self.ms(since: started)) ms, download=\(allowingDownload)")
+                DispatchQueue.main.async { completion(url) }
+            }
+            guard let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .pairedVideo }) else { finish(nil, "missing"); return }
+            let folder = Self.livePhotoVideoFolder
+            // Identifiers contain "/", so turn them into a safe file name.
+            let file = folder.appendingPathComponent(photo.id.replacingOccurrences(of: "/", with: "_")).appendingPathExtension("mov")
+            if FileManager.default.fileExists(atPath: file.path) { finish(file, "reused"); return }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Write to a unique name, then move into place, so a half-written file is never played.
+            let partial = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = allowingDownload
+            if let progress { options.progressHandler = { value in DispatchQueue.main.async { progress(value) } } }
+            PHAssetResourceManager.default().writeData(for: resource, toFile: partial, options: options) { error in
+                let manager = FileManager.default
+                if error == nil, (try? manager.moveItem(at: partial, to: file)) == nil { try? manager.removeItem(at: partial) }
+                let ready = manager.fileExists(atPath: file.path)
+                finish(ready ? file : nil, ready ? "ready" : "unavailable (\(String(describing: error)))")
+            }
         }
     }
 
+    private static func ms(since start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+
     private static let livePhotoVideoFolder = FileManager.default.temporaryDirectory.appendingPathComponent("LivePhotoPreviews", isDirectory: true)
     private static func clearLivePhotoVideos() { try? FileManager.default.removeItem(at: livePhotoVideoFolder) }
+
+    /// Image requests and the viewer's preheating share these options: the caching image manager only
+    /// reuses a prepared image when the size, content mode and options all match the later request.
+    private static func imageOptions() -> PHImageRequestOptions {
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = true
+        // A quick low-resolution image first, then the full one, which may need downloading from iCloud.
+        options.deliveryMode = .opportunistic
+        options.resizeMode = .fast
+        return options
+    }
+
+    /// PhotoKit calls progress handlers only while downloading from iCloud, on a background queue.
+    /// This hands the fraction done, from 0 to 1, to the caller on the main thread.
+    private static func reporting(_ progress: ((Double) -> Void)?) -> PHAssetImageProgressHandler? {
+        guard let progress else { return nil }
+        return { value, _, _, _ in DispatchQueue.main.async { progress(value) } }
+    }
+
+    private static func clamped(_ size: CGSize) -> CGSize {
+        CGSize(width: max(1, min(size.width, 4096)), height: max(1, min(size.height, 4096)))
+    }
+
+    private var viewerPreheat: (assets: [PHAsset], size: CGSize)?
+
+    /// Starts preparing the viewer's neighbouring photos at full-screen size, downloading from iCloud if
+    /// needed, so swiping to them shows a sharp image straight away. Replaces the previous set.
+    func preheatViewer(_ photos: [Photo], size: CGSize) {
+        stopPreheatingViewer()
+        let assets = photos.compactMap { self.assets[$0.id] }
+        let size = Self.clamped(size)
+        manager.startCachingImages(for: assets, targetSize: size, contentMode: .aspectFit, options: Self.imageOptions())
+        viewerPreheat = (assets, size)
+    }
+
+    func stopPreheatingViewer() {
+        guard let previous = viewerPreheat else { return }
+        manager.stopCachingImages(for: previous.assets, targetSize: previous.size, contentMode: .aspectFit, options: Self.imageOptions())
+        viewerPreheat = nil
+    }
 
     func cancel(_ request: PHImageRequestID) {
         if request != PHInvalidImageRequestID { manager.cancelImageRequest(request) }

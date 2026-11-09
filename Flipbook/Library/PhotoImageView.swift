@@ -21,7 +21,7 @@ final class PhotoImageView: UIView {
         addSubview(spinner)
         spinner.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([spinner.centerXAnchor.constraint(equalTo: centerXAnchor), spinner.centerYAnchor.constraint(equalTo: centerYAnchor)])
-        retry.setImage(UIImage(systemName: "arrow.clockwise.icloud"), for: .normal)
+        retry.setImage(UIImage(systemName: "arrow.clockwise.icloud", withConfiguration: Palette.symbol), for: .normal)
         retry.tintColor = .secondaryLabel
         retry.accessibilityLabel = "Photo unavailable. Try loading again"
         retry.addAction(UIAction { [weak self] _ in self?.retryAction?() }, for: .touchUpInside)
@@ -34,6 +34,10 @@ final class PhotoImageView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { library?.cancel(request) }
 
+    private static func pixelCount(_ image: UIImage) -> CGFloat {
+        image.size.width * image.scale * image.size.height * image.scale
+    }
+
     func reset() {
         library?.cancel(request)
         token = UUID()
@@ -44,14 +48,18 @@ final class PhotoImageView: UIView {
         spinner.stopAnimating()
     }
 
-    func show(_ photo: Photo, library: PhotoLibrary, size: CGSize, fullSize: Bool = false) {
+    /// `placeholder` shows straight away for a new photo, such as the grid's thumbnail when the viewer
+    /// opens, and stays until something sharper arrives. `progress` reports an iCloud download from 0 to 1,
+    /// then `nil` when the request finishes.
+    func show(_ photo: Photo, library: PhotoLibrary, size: CGSize, fullSize: Bool = false, placeholder: UIImage? = nil,
+              progress: ((Double?) -> Void)? = nil) {
         let same = representedID == photo.id
         library.cancel(request)
         self.library = library
         representedID = photo.id
         let token = UUID()
         self.token = token
-        if !same { imageView.image = nil }
+        if !same { imageView.image = placeholder }
         retry.isHidden = true
         if fullSize { spinner.startAnimating() }
         // A failed thumbnail must still open its viewer. Retry is interactive only in detail.
@@ -59,12 +67,22 @@ final class PhotoImageView: UIView {
         imageView.contentMode = fullSize ? .scaleAspectFit : .scaleAspectFill
         retryAction = { [weak self, weak library] in
             guard let self, let library else { return }
-            self.show(photo, library: library, size: size, fullSize: fullSize)
+            self.show(photo, library: library, size: size, fullSize: fullSize, progress: progress)
         }
-        request = library.image(for: photo, size: size, fullSize: fullSize) { [weak self] image, final, failed in
+        let reportProgress: ((Double) -> Void)? = progress.map { report in
+            { [weak self] value in if self?.token == token { report(value) } }
+        }
+        request = library.image(for: photo, size: size, fullSize: fullSize, progress: reportProgress) { [weak self] image, final, failed in
             guard let self, self.token == token else { return }
-            if let image { self.imageView.image = image; self.spinner.stopAnimating() }
-            if final { self.spinner.stopAnimating() }
+            if final { progress?(nil) }
+            // PhotoKit's quick first image can be smaller than what's already showing (a placeholder, or the
+            // previous size before a zoom), so a degraded image never replaces a sharper one.
+            if let image, final || self.imageView.image.map({ Self.pixelCount(image) > Self.pixelCount($0) }) ?? true {
+                self.imageView.image = image
+            }
+            // The spinner covers only an empty frame. Once anything shows, the viewer's progress ring
+            // reports an iCloud download instead, so there's never more than one indicator.
+            if image != nil || final { self.spinner.stopAnimating() }
             self.retry.isHidden = !(failed && self.imageView.image == nil)
         }
     }

@@ -21,6 +21,7 @@ final class PhotoLibraryHeader: UIView {
         title.accessibilityIdentifier = "libraryAlbum"
 
         menuButton.configuration?.image = UIImage(systemName: "line.3.horizontal.decrease")
+        menuButton.configuration?.preferredSymbolConfigurationForImage = Palette.symbol
         menuButton.showsMenuAsPrimaryAction = true
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
@@ -91,7 +92,8 @@ final class PhotoCell: UICollectionViewCell {
         shade.locations = [0, 0.5, 1]
         contentView.layer.addSublayer(shade)
         badge.tintColor = .white
-        badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        // Bold, a step above the controls: small symbols over busy photos need the extra weight.
+        badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)
         contentView.addSubview(badge)
         badge.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

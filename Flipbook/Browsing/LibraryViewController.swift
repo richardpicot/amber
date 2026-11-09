@@ -84,7 +84,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         hold.minimumPressDuration = 0.3
         hold.delegate = self
         collection.addGestureRecognizer(hold)
-        menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
+        menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis", withConfiguration: Palette.symbol), menu: nil)
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
@@ -243,7 +243,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             }
         })
         var children: [UIMenuElement] = [browse]
-        if let albums = albumMenu() { children.append(albums) }
+        // What's shown: the album, and whether screenshots are included. Applies to photo books too.
+        children.append(UIMenu(options: .displayInline, children: [albumMenu(), screenCaptureToggle()].compactMap { $0 }))
         if !books { children.append(timescales); children.append(motionMenu()) }
         menuButton.menu = UIMenu(title: "Browse your memories", children: children)
         header.menuButton.menu = menuButton.menu
@@ -291,6 +292,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     private func stopMotionPreviews() {
         for case let cell as PhotoCell in collection.visibleCells { cell.motion.stop() }
+    }
+
+    /// Hides screenshots and screen recordings from the grid, photo books and album list.
+    private func screenCaptureToggle() -> UIAction {
+        UIAction(title: "Hide screenshots", subtitle: "Includes screen recordings", image: UIImage(systemName: "camera.viewfinder"),
+                 state: library.excludesScreenCaptures ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            self.library.excludeScreenCaptures(!self.library.excludesScreenCaptures)
+        }
     }
 
     /// Lets the person choose which album the grid and photo books show. Hidden when there are no albums.
@@ -430,7 +440,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             scale = scale == .years ? .months : .all
             rebuild(anchor: group.photos.first?.id)
         case .photo(let photo):
-            let viewer = PhotoViewerController(photos: timelinePhotos, selectedID: photo.id, library: library)
+            // The tile's thumbnail is already loaded and sharper than PhotoKit's quick first image.
+            let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image
+            let viewer = PhotoViewerController(photos: timelinePhotos, selectedID: photo.id, library: library, placeholder: thumbnail)
             viewer.onPhotoChanged = { [weak self] id in self?.reveal(id) }
             viewer.configureZoom { [weak self, weak viewer] in
                 guard let self, let id = viewer?.currentPhoto.id, let path = self.path(for: id) else { return nil }

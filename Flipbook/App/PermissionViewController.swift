@@ -17,7 +17,7 @@ final class PermissionViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Palette.paper
         let icon = UIImageView(image: UIImage(systemName: "photo.stack"))
-        icon.preferredSymbolConfiguration = .init(pointSize: 54, weight: .ultraLight)
+        icon.preferredSymbolConfiguration = .init(pointSize: 54, weight: .light)
         icon.tintColor = Palette.ink
         icon.contentMode = .scaleAspectFit
         icon.heightAnchor.constraint(equalToConstant: 96).isActive = true
@@ -77,10 +77,16 @@ final class PermissionViewController: UIViewController {
         case .limited, .authorized:
             heading.text = library.isLoading ? "Gathering your moments…" : "A little room for memories."
             if library.isLoading { explanation.text = "Your photos will appear here shortly." }
+            else if library.hiddenScreenCaptureCount > 0 {
+                // Without this, hiding screenshots in a library of only screenshots would leave an empty
+                // screen with no menu to turn the option back off.
+                explanation.text = "Everything here is a screenshot or screen recording, and those are hidden."
+            }
             else if library.authorization == .limited { explanation.text = "No photos are available yet. Choose photos to fill your first book." }
             else { explanation.text = "There are no photos in this library yet. Photos you add to your device will appear here." }
-            action.configuration?.title = "Choose more photos"
-            action.isHidden = library.isLoading || library.authorization == .authorized
+            let canShowScreenCaptures = !library.isLoading && library.hiddenScreenCaptureCount > 0
+            action.configuration?.title = canShowScreenCaptures ? "Show screenshots" : "Choose more photos"
+            action.isHidden = library.isLoading || (library.authorization == .authorized && !canShowScreenCaptures)
         default:
             heading.text = "Little hands.\nBig memories."
             explanation.text = "A place to explore your photos, safely. Choose the memories you’d like to put in little hands."
@@ -90,6 +96,10 @@ final class PermissionViewController: UIViewController {
     }
 
     private func act() {
+        if library.canBrowse && !library.isLoading && library.hiddenScreenCaptureCount > 0 {
+            library.excludeScreenCaptures(false)
+            return
+        }
         switch library.authorization {
         case .notDetermined: library.requestAccess()
         case .limited: PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self)

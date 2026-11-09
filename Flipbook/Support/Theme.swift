@@ -12,6 +12,9 @@ enum Palette {
         UIColor(red: 0.48, green: 0.37, blue: 0.24, alpha: 1)
     ]
 
+    /// The weight for symbols on buttons and controls across the app, a step heavier than the system default.
+    static let symbol = UIImage.SymbolConfiguration(weight: .semibold)
+
     static func serif(_ size: CGFloat) -> UIFont {
         let descriptor = UIFont.systemFont(ofSize: size, weight: .regular).fontDescriptor.withDesign(.serif)!
         return UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont(descriptor: descriptor, size: size), maximumPointSize: size * 1.45)
@@ -43,6 +46,7 @@ func label(_ text: String = "", font: UIFont, color: UIColor = Palette.ink) -> U
 func circleButton(symbol: String, title: String, action: @escaping () -> Void) -> UIButton {
     var configuration = UIButton.Configuration.gray()
     configuration.image = UIImage(systemName: symbol)
+    configuration.preferredSymbolConfigurationForImage = Palette.symbol
     configuration.baseForegroundColor = Palette.ink
     configuration.background.backgroundColor = Palette.paper
     configuration.cornerStyle = .capsule

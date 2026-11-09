@@ -18,15 +18,21 @@ enum VideoSound {
     static func route(audible: Bool) {
         guard audible != isAudible else { return }
         isAudible = audible
-        let session = AVAudioSession.sharedInstance()
-        if audible {
-            try? session.setCategory(.playback)
-            try? session.setActive(true)
-        } else {
-            try? session.setCategory(.ambient)
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        // Changing the audio session can block while iOS reconfigures audio, so it happens on a serial
+        // queue rather than the main thread, where it could freeze scrolling. Serial keeps changes in order.
+        sessionQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            if audible {
+                try? session.setCategory(.playback)
+                try? session.setActive(true)
+            } else {
+                try? session.setCategory(.ambient)
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
     }
+
+    private static let sessionQueue = DispatchQueue(label: "app.flipbook.audio", qos: .userInitiated)
 }
 
 /// Plays a video, or the motion inside a Live Photo, on a loop: over a grid thumbnail, or full screen in the viewer. It stays
@@ -49,6 +55,11 @@ final class MotionPreviewView: UIView {
     private(set) var isPlaying = false
     /// Muted unless the viewer turns sound on for the one video it's showing. Grid previews never set it.
     var isMuted = true { didSet { player?.isMuted = isMuted } }
+    /// Set by the viewer, where a video was opened on purpose: download it from iCloud if needed, at a
+    /// full-screen quality. Grid previews download only on Wi-Fi; see `AutomaticDownloads`.
+    var isFullScreen = false
+    /// Download progress from iCloud, from 0 to 1, and `nil` once there's nothing left to download.
+    var onProgress: ((Double?) -> Void)?
     /// Loops until stopped. Off, it plays once and fades back to the still underneath, as a Live Photo
     /// does when you arrive on it in Photos.
     var loops = true
@@ -81,14 +92,21 @@ final class MotionPreviewView: UIView {
         self.library = library
         let token = UUID()
         self.token = token
+        let download = isFullScreen || AutomaticDownloads.allowed
         if photo.isVideo {
-            request = library.playerItem(for: photo) { [weak self] item in
-                guard let self, self.token == token, let item else { return }
+            request = library.playerItem(for: photo, allowingDownload: download, fullScreen: isFullScreen,
+                                         progress: { [weak self] value in if self?.token == token { self?.onProgress?(value) } }) { [weak self] item in
+                guard let self, self.token == token else { return }
+                self.onProgress?(nil)
+                guard let item else { return }
                 self.start(item, token: token)
             }
         } else {
-            library.livePhotoVideo(for: photo) { [weak self] url in
-                guard let self, self.token == token, let url else { return }
+            library.livePhotoVideo(for: photo, allowingDownload: download,
+                                   progress: { [weak self] value in if self?.token == token { self?.onProgress?(value) } }) { [weak self] url in
+                guard let self, self.token == token else { return }
+                self.onProgress?(nil)
+                guard let url else { return }
                 self.start(AVPlayerItem(url: url), token: token)
             }
         }
@@ -117,6 +135,7 @@ final class MotionPreviewView: UIView {
     func stop() {
         guard isPlaying else { return }
         isPlaying = false
+        onProgress?(nil)
         token = UUID()
         library?.cancel(request)
         request = PHInvalidImageRequestID
@@ -133,15 +152,22 @@ final class MotionPreviewView: UIView {
         alpha = 0
     }
 
-    /// A play-once clip reached its end: fade back to the still, then release the player.
+    /// A play-once clip reached its end.
     @objc private func finished(_ notification: Notification) {
         // AVFoundation may post this off the main thread.
         DispatchQueue.main.async { [weak self] in
             guard let self, notification.object as? AVPlayerItem === self.singleItem else { return }
-            let token = self.token
-            UIView.animate(withDuration: 0.3, animations: { self.alpha = 0 }) { _ in
-                if self.token == token { self.stop() }
-            }
+            self.fadeOut()
+        }
+    }
+
+    /// Fades back to the still underneath, then releases the player. Used when a play-once clip ends,
+    /// and when a press and hold ends before it does.
+    func fadeOut() {
+        guard isPlaying else { return }
+        let token = self.token
+        UIView.animate(withDuration: 0.3, animations: { self.alpha = 0 }) { _ in
+            if self.token == token { self.stop() }
         }
     }
 

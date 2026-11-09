@@ -1,3 +1,4 @@
+import Photos
 import XCTest
 @testable import Flipbook
 
@@ -40,6 +41,61 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(text(13.6), "0:14", "Durations round to the nearest second.")
         XCTAssertEqual(text(65), "1:05")
         XCTAssertEqual(text(3723), "1:02:03", "An hour or more shows hours.")
+    }
+
+    func testMasonryPlacesEveryTileOnceWithoutOverlap() {
+        // Widths for a small iPhone, a large iPhone and an iPad (which gets three columns).
+        for width: CGFloat in [320, 402, 834] {
+            let columns = MasonryLayout.columns(for: width)
+            for count in [0, 1, 2, 7, 60] {
+                // A repeating mix of landscape, square and portrait tiles.
+                let ratios = (0..<count).map { [0.66, 1, 1.33, 1.6, 0.75][$0 % 5] as CGFloat }
+                let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: columns, spacing: 8)
+                XCTAssertEqual(frames.count, count, "Every photo gets exactly one tile.")
+                for (index, frame) in frames.enumerated() {
+                    XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                    XCTAssertLessThanOrEqual(frame.maxX, width + 0.01, "Tiles stay within the screen width.")
+                    XCTAssertEqual(frame.height, (frame.width * ratios[index]).rounded(), "Tiles keep their height ratio.")
+                    for other in frames.dropFirst(index + 1) {
+                        XCTAssertFalse(frame.intersects(other), "Tile \(index) overlaps another at width \(width).")
+                    }
+                }
+                XCTAssertEqual(Set(frames.map(\.minX)).count, min(count, columns), "Tiles line up in \(columns) columns.")
+            }
+        }
+    }
+
+    func testMasonryFillsTheShortestColumnInOrder() {
+        let frames = MasonryLayout.frames(ratios: [1.5, 1, 1, 1], width: 402, columns: 2, spacing: 8)
+        // The first two sit side by side; the tall first tile leaves the right column shorter, so it gets the third.
+        XCTAssertEqual(frames[0].minY, frames[1].minY)
+        XCTAssertLessThan(frames[0].minX, frames[1].minX)
+        XCTAssertEqual(frames[2].minX, frames[1].minX)
+        XCTAssertEqual(frames[2].minY, frames[1].maxY + 8)
+        // `layoutAttributesForElements(in:)` binary-searches on this: tiles are placed top-down.
+        let many = MasonryLayout.frames(ratios: (0..<200).map { CGFloat(0.66 + Double($0 % 7) * 0.13) }, width: 402, columns: 2, spacing: 8)
+        XCTAssertEqual(many.map(\.minY), many.map(\.minY).sorted(), "Tile tops never decrease in placement order.")
+    }
+
+    func testTileRatiosAreStableBoundedAndVaried() {
+        let ids = (0..<50).map { "photo-\($0)/L0/001" }
+        let ratios = ids.map { MasonryLayout.tileRatio(width: 3024, height: 4032, id: $0) }
+        XCTAssertEqual(ratios, ids.map { MasonryLayout.tileRatio(width: 3024, height: 4032, id: $0) }, "A photo keeps its tile shape.")
+        XCTAssertGreaterThanOrEqual(Set(ratios).count, 3, "Same-shaped photos still get varied heights, so rows don't line up.")
+        for (width, height) in [(4000, 1000), (1000, 4000), (1, 1), (3024, 4032)] {
+            let ratio = MasonryLayout.tileRatio(width: width, height: height, id: "any")
+            XCTAssertTrue((0.66...1.6).contains(ratio), "\(width)×\(height) gave \(ratio).")
+        }
+        XCTAssertEqual(MasonryLayout.tileRatio(width: 0, height: 0, id: "broken"), 1, "Missing dimensions fall back to a square.")
+    }
+
+    func testScreenshotsAndScreenRecordingsAreScreenCaptures() {
+        XCTAssertTrue(PhotoLibrary.isScreenCapture(.photoScreenshot))
+        XCTAssertTrue(PhotoLibrary.isScreenCapture(.videoScreenRecording))
+        XCTAssertTrue(PhotoLibrary.isScreenCapture([.photoScreenshot, .photoHDR]), "Extra subtypes don't hide a screenshot.")
+        XCTAssertFalse(PhotoLibrary.isScreenCapture([]))
+        XCTAssertFalse(PhotoLibrary.isScreenCapture([.photoLive, .photoHDR, .photoPanorama]))
+        XCTAssertFalse(PhotoLibrary.isScreenCapture([.videoHighFrameRate, .videoTimelapse]))
     }
 
     func testCollagesFitSmallPhonesAndIPadsWithoutOverlap() {
