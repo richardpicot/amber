@@ -12,7 +12,7 @@ The first launch opens the iOS photo-permission prompt. Allow selected photos or
 
 - **Photo library:** a continuous, newest-first grid that opens at the latest photos at the top. A header names the album being browsed (Library, or the selected album) as small centred text beside a Liquid Glass menu button, over the system soft scroll edge where photos blur as they pass underneath. Pinch out to move from years to months to photos; pinch in to move back. The top-right menu also provides each timescale.
 - **Photo detail:** tap a thumbnail, swipe horizontally through photos, pinch or double-tap to enlarge, and pan while enlarged. Use Back, swipe down, or the native back gesture to return. Zoom back out before dismissing an enlarged photo.
-- **Photo books:** select Photo books in the top-right menu. Each year becomes a book, ordered January to December, with up to six photos per collage page. Open the cover and drag a page edge or use the page arrows to turn. Tap any photo to open the same viewer.
+- **Photo books:** hidden from the menu for now while they're finished. The code is still in the app; setting `showsPhotoBooks` to `true` in `LibraryViewController` brings them back. Each year becomes a book, ordered January to December, with up to six photos per collage page. Open the cover and drag a page edge or use the page arrows to turn. Tap any photo to open the same viewer.
 - **Albums:** choose Album in the top-right menu to browse one album from iOS Photos, such as Favourites or an album a parent has set up, instead of the whole library. The grid, timescales and photo books all show just that album, and the header shows its name. Choose Library to return to every photo. The choice is remembered between launches. If the album is deleted or emptied, Flipbook returns to the whole library. Albums with no visible photos, including those outside a limited-access selection, are not listed.
 - **Screenshots:** turn on Hide screenshots in the same menu to leave screenshots and screen recordings out of the grid, photo books and album list. The choice is remembered between launches. If that would leave nothing to show, the empty screen says so and offers to show them again.
 
@@ -31,10 +31,10 @@ Flipbook does not prevent leaving the app. Parents who want to keep a child insi
 - `App`: lifecycle and permission state.
 - `Library`: read-only PhotoKit boundary, album list and selection, cancellable image views and deterministic photo grouping.
 - `Browsing`: collection view, timeline scales, prefetching and source-thumbnail restoration.
-- `Viewer`: native UIKit zoom transition, horizontal paging, image magnification and VoiceOver actions.
+- `Viewer`: a custom open and close animation between the grid tile and the screen, drag to close, horizontal paging, image magnification and VoiceOver actions.
 - `Books`: year covers, lazy page controllers, six-photo collage templates and native `UIPageViewController.pageCurl`.
 
-UIKit's zoom transition provides interactive dismissal. Under Reduce Motion, detail uses a crossfade and books use flat paging instead of the 3D curl. Controls have accessibility labels; photo detail offers VoiceOver next/previous actions and Escape. System text styles adapt to Dynamic Type.
+Photos grow out of their tile when opened. Dragging one down (or in from the leading edge) moves it with the finger, fades the buttons and background to show the grid, and closes past 50 points; otherwise it springs back. Under Reduce Motion, detail uses a crossfade and books use flat paging instead of the 3D curl. Controls have accessibility labels; photo detail offers VoiceOver next/previous actions and Escape. System text styles adapt to Dynamic Type.
 
 ## Verification
 

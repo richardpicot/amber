@@ -38,7 +38,7 @@ final class BrowsingTests: XCTestCase {
         screenshot("Photo library", app: app)
     }
 
-    func testTimescalesAndBookPages() {
+    func testTimescales() {
         let app = launch()
         app.buttons["viewOptions"].tap()
         app.buttons["Years"].tap()
@@ -47,6 +47,16 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
         visibleCell(app, prefix: "period-").tap()
         XCTAssertTrue(visibleCell(app, prefix: "photo-").exists)
+        app.buttons["viewOptions"].tap()
+        XCTAssertFalse(app.buttons["Photo books"].exists, "Photo books are hidden from the menu for now.")
+    }
+
+    /// Matches `LibraryViewController.showsPhotoBooks`, which UI tests can't read because they run the app separately.
+    private let photoBooksInMenu = false
+
+    func testBookPages() throws {
+        try XCTSkipUnless(photoBooksInMenu, "Photo books are hidden from the menu for now.")
+        let app = launch()
         app.buttons["viewOptions"].tap()
         app.buttons["Photo books"].tap()
         XCTAssertTrue(app.cells["book-0"].waitForExistence(timeout: 3))
@@ -71,7 +81,7 @@ final class BrowsingTests: XCTestCase {
         }
     }
 
-    func testNativeSwipeDownDismissal() {
+    func testSwipeDownDismissal() {
         let app = launch()
         visibleCell(app, prefix: "photo-").tap()
         XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
@@ -81,7 +91,7 @@ final class BrowsingTests: XCTestCase {
         assertViewerClosed(app)
     }
 
-    func testNativeEdgeBackDismissalAndGridPinch() {
+    func testEdgeSwipeDismissalAndGridPinch() {
         let app = launch()
         visibleCell(app, prefix: "photo-").tap()
         XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
@@ -105,8 +115,8 @@ final class BrowsingTests: XCTestCase {
     }
 
     /// The grid stays in the view hierarchy behind the viewer, so its existence doesn't prove the viewer closed.
-    /// Wait for the viewer's own Back button to disappear, which also waits out the zoom transition: UIKit
-    /// ignores touches until it finishes.
+    /// Wait for the viewer's own Back button to disappear, which also waits out the closing animation: the
+    /// viewer ignores touches until it finishes.
     private func assertViewerClosed(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.buttons["closePhoto"].waitForNonExistence(timeout: 5), "The photo viewer is still open.", file: file, line: line)
     }

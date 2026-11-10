@@ -18,6 +18,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var sections: [Section] = []
     private var scale: Timescale = .all
     private var books = false
+    /// Photo books are switched off in the UI until they're ready. The bookshelf, cover and page code stays
+    /// in place; setting this to `true` brings back the Photo library / Photo books choice in the menu.
+    private static let showsPhotoBooks = false
     private var lastIDs: [String] = []
     private var observer: NSObjectProtocol?
     private var autoplayObserver: NSObjectProtocol?
@@ -41,7 +44,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private static let maxMotionPreviews = 4
     private lazy var header = PhotoLibraryHeader(scrollView: collection)
     private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
-    override var preferredStatusBarStyle: UIStatusBarStyle { isPhotoMode ? .lightContent : .default }
+    /// White over the header's dark wash once photos scroll under it; otherwise it follows the system.
+    override var preferredStatusBarStyle: UIStatusBarStyle { isPhotoMode && header.isOverContent ? .lightContent : .default }
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -195,19 +199,20 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMotionPreviews()
     }
 
-    /// Photo mode swaps the navigation bar for `PhotoLibraryHeader` over a black grid, like iOS Photos.
+    /// Photo mode swaps the navigation bar for `PhotoLibraryHeader` over a plain grid, like iOS Photos.
     /// The bookshelf and permission screens keep the paper-coloured navigation bar from `SceneDelegate`.
     private func updateChromeStyle() {
         let photoMode = isPhotoMode
         header.isHidden = !photoMode
         navigationController?.setNavigationBarHidden(photoMode, animated: false)
-        // The grid is dark in both system appearances, as in Photos. This also gives the scroll edge
-        // effect and the glass button their dark treatment.
-        overrideUserInterfaceStyle = photoMode ? .dark : .unspecified
-        collection.backgroundColor = photoMode ? .black : Palette.paper
-        view.backgroundColor = photoMode ? .black : Palette.paper
+        // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
+        // The header and status bar switch to a dark style while photos are scrolled under the header.
+        let background = photoMode ? UIColor.systemBackground : Palette.paper
+        collection.backgroundColor = background
+        view.backgroundColor = background
         collection.contentInsetAdjustmentBehavior = photoMode ? .never : .automatic
         if !photoMode { collection.contentInset = .init(top: 0, left: 0, bottom: 28, right: 0) }
+        updateHeaderStyle(animated: false)
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -242,7 +247,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 self.rebuild(anchor: anchor)
             }
         })
-        var children: [UIMenuElement] = [browse]
+        var children: [UIMenuElement] = Self.showsPhotoBooks ? [browse] : []
         // What's shown: the album, and whether screenshots are included. Applies to photo books too.
         children.append(UIMenu(options: .displayInline, children: [albumMenu(), screenCaptureToggle()].compactMap { $0 }))
         if !books { children.append(timescales); children.append(motionMenu()) }
@@ -444,12 +449,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image
             let viewer = PhotoViewerController(photos: timelinePhotos, selectedID: photo.id, library: library, placeholder: thumbnail)
             viewer.onPhotoChanged = { [weak self] id in self?.reveal(id) }
-            viewer.configureZoom { [weak self, weak viewer] in
+            viewer.onClose = { [weak self] in self?.updateMotionPreviews() }
+            // The whole tile, so its play or Live Photo badge hides along with the photo.
+            viewer.configureTransition { [weak self, weak viewer] in
                 guard let self, let id = viewer?.currentPhoto.id, let path = self.path(for: id) else { return nil }
                 self.reveal(id)
-                return (self.collection.cellForItem(at: path) as? PhotoCell)?.photoView
+                return (self.collection.cellForItem(at: path) as? PhotoCell)?.contentView
             }
-            present(viewer, animated: true)
+            // The viewer animates its own opening, out of the tile.
+            present(viewer, animated: false)
             stopMotionPreviews()
         case .book(let group, let index):
             let reader = BookViewController(group: group, colorIndex: index, library: library)
@@ -464,7 +472,19 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMotionPreviews() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        updateMotionPreviews()
+        updateHeaderStyle(animated: true)
+    }
+
+    /// The header turns dark as soon as photos start passing under it, and back as they leave.
+    private func updateHeaderStyle(animated: Bool) {
+        let overContent = isPhotoMode && collection.contentOffset.y > -collection.adjustedContentInset.top + 1
+        guard overContent != header.isOverContent else { return }
+        header.setOverContent(overContent, animated: animated)
+        if animated { UIView.animate(withDuration: 0.25) { self.setNeedsStatusBarAppearanceUpdate() } }
+        else { setNeedsStatusBarAppearanceUpdate() }
+    }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         (cell as? PhotoCell)?.motion.stop()

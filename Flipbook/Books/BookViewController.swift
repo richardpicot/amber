@@ -102,11 +102,12 @@ final class BookViewController: UIViewController, UIPageViewControllerDataSource
                 self.updateFooter()
             }
         }
-        viewer.configureZoom { [weak self, weak viewer] in
+        viewer.configureTransition { [weak self, weak viewer] in
             guard let self, let viewer else { return nil }
             return (self.pager.viewControllers?.first as? BookPageController)?.source(for: viewer.currentPhoto.id)
         }
-        present(viewer, animated: true)
+        // The viewer animates its own opening, out of the photo on the page.
+        present(viewer, animated: false)
     }
 
     func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {

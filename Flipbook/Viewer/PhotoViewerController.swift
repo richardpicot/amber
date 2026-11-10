@@ -1,62 +1,75 @@
+import AVFoundation
 import UIKit
 
-final class PhotoViewerController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+final class PhotoViewerController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
     private let photos: [Photo]
     private let library: PhotoLibrary
     private var currentIndex: Int
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
-    private var back: UIButton!
+    /// A standalone navigation bar for the Back and sound buttons. Bar buttons get the system's Liquid Glass
+    /// treatment, which adapts to light and dark mode and to the photo behind it.
+    private let toolbar = UINavigationBar()
+    private var back: UIBarButtonItem!
     /// Turns sound on or off for videos. Shown only while a video is on screen.
-    private var sound: UIButton!
+    private var sound: UIBarButtonItem!
     /// Shows how far an iCloud download for the current photo or video has got.
     private let downloadProgress = DownloadProgressView()
     private var turning = false
     var onPhotoChanged: ((String) -> Void)?
     var currentPhoto: Photo { photos[currentIndex] }
-    private var currentPage: PhotoDetailPage? { pager.viewControllers?.first as? PhotoDetailPage }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    private var currentPage: PhotoDetailPage? { pager.viewControllers?.first as? PhotoDetailPage }
+    /// Runs once the viewer has gone, such as to restart the grid's motion previews.
+    var onClose: (() -> Void)?
 
     /// The opened photo's grid thumbnail, shown until the full image arrives. Used once.
     private var placeholder: UIImage?
+
+    // The viewer opens over the grid without a system transition and draws its own: the photo grows out of
+    // its tile, follows the finger when dragged, and shrinks back into its tile on close.
+    /// The plain background behind the photos. It fades as a photo is dragged, showing the grid underneath.
+    private let backdrop = UIView()
+    /// The Back and sound buttons and the download ring. They fade out as soon as a drag starts.
+    private let chrome = PassthroughView()
+    /// Finds the grid tile or book photo that the current photo opens from and closes back into.
+    private var source: (() -> UIView?)?
+    /// A copy of the photo that moves between its tile and the screen while opening or closing.
+    private var flight: UIImageView?
+    private var openingImage: UIImage?
+    private var hasOpened = false
+    private var isClosing = false
+    private var drag: UIPanGestureRecognizer!
+    private var dragFromEdge = false
+    /// Hidden during a drag, leaving a gap in the grid for the photo to return to.
+    private weak var draggedSource: UIView?
+    /// A quick spring with no overshoot for opening. Closing and settling run a little faster.
+    private static let duration: TimeInterval = 0.3
 
     init(photos: [Photo], selectedID: String, library: PhotoLibrary, placeholder: UIImage? = nil) {
         precondition(!photos.isEmpty)
         self.photos = photos; self.currentIndex = photos.firstIndex(where: { $0.id == selectedID }) ?? 0; self.library = library
         self.placeholder = placeholder
+        self.openingImage = placeholder
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .fullScreen
+        // Keeps the grid in place underneath, so it shows through as a photo is dragged down.
+        modalPresentationStyle = .overFullScreen
+        // Photos are shown on black in both system appearances, so the glass buttons, download ring and
+        // status bar take their dark treatment too. The grid underneath keeps following the system.
+        overrideUserInterfaceStyle = .dark
+        // Over-full-screen presentations leave the status bar to the screen underneath unless they ask for it.
+        modalPresentationCapturesStatusBarAppearance = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configureZoom(source: @escaping () -> UIView?) {
-        guard !UIAccessibility.isReduceMotionEnabled else { modalTransitionStyle = .crossDissolve; return }
-        let options = UIViewController.Transition.ZoomOptions()
-        options.interactiveDismissShouldBegin = { [weak self] context in
-            guard let self, context.willBegin else { return false }
-            guard (self.currentPage?.zoomScale ?? 1) <= 1.01, !self.turning else { return false }
-            return self.isDismissGesture(context)
-        }
-        preferredTransition = .zoom(options: options) { _ in source() }
-    }
-
-    /// The zoom transition offers to dismiss on a drag in any direction, which would steal horizontal swipes
-    /// from the pager. As in Photos, only a downward drag or a swipe in from the leading edge dismisses.
-    private func isDismissGesture(_ context: UIViewController.Transition.ZoomOptions.InteractionContext) -> Bool {
-        let isDownward = context.velocity.dy > abs(context.velocity.dx)
-        // `location` is where the drag is recognised, roughly 20 points after it started. So a drag that began
-        // in the system's 20–24 point edge zone is still within 44 points of that edge at this moment.
-        let edgeZone: CGFloat = 44
-        let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let fromLeadingEdge = isRightToLeft
-            ? context.location.x >= view.bounds.width - edgeZone && context.velocity.dx < 0
-            : context.location.x <= edgeZone && context.velocity.dx > 0
-        return isDownward || fromLeadingEdge
-    }
+    /// `source` returns the view the current photo opens from and closes into, or `nil` to fade instead.
+    func configureTransition(source: @escaping () -> UIView?) { self.source = source }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
         view.accessibilityIdentifier = "photoViewer"
+        backdrop.backgroundColor = .black
+        view.addSubview(backdrop)
+        backdrop.pin(to: view)
         // The photo uses the whole screen; the Back button floats over it, as in Photos.
         addChild(pager)
         view.addSubview(pager.view)
@@ -65,32 +78,190 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         pager.dataSource = self
         pager.delegate = self
         pager.setViewControllers([page(currentIndex)], direction: .forward, animated: false)
-        back = circleButton(symbol: "chevron.left", title: "Back to photos") { [weak self] in self?.dismiss(animated: true) }
-        back.configuration?.baseForegroundColor = .white
-        back.configuration?.background.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        view.addSubview(chrome)
+        chrome.pin(to: view)
+        back = UIBarButtonItem(image: UIImage(systemName: "chevron.left", withConfiguration: Palette.symbol),
+                               primaryAction: UIAction { [weak self] _ in self?.close() })
+        back.accessibilityLabel = "Back to photos"
         back.accessibilityIdentifier = "closePhoto"
-        view.addSubview(back)
-        sound = circleButton(symbol: "speaker.slash.fill", title: "Unmute") { [weak self] in self?.toggleSound() }
-        sound.configuration?.baseForegroundColor = .white
-        sound.configuration?.background.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        sound = UIBarButtonItem(image: UIImage(systemName: "speaker.slash.fill", withConfiguration: Palette.symbol),
+                                primaryAction: UIAction { [weak self] _ in self?.toggleSound() })
         sound.accessibilityIdentifier = "videoSound"
-        view.addSubview(sound)
-        view.addSubview(downloadProgress)
+        let item = UINavigationItem()
+        item.leftBarButtonItem = back
+        item.rightBarButtonItem = sound
+        toolbar.items = [item]
+        // No bar background: only the glass buttons show over the photo.
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        toolbar.standardAppearance = appearance
+        toolbar.scrollEdgeAppearance = appearance
+        toolbar.tintColor = .label
+        chrome.addSubview(toolbar)
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        chrome.addSubview(downloadProgress)
         NSLayoutConstraint.activate([
-            back.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
-            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
-            sound.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
-            sound.topAnchor.constraint(equalTo: back.topAnchor),
+            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             downloadProgress.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             downloadProgress.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
+        // Drag down anywhere, or in from the leading edge, to close.
+        drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = self
+        view.addGestureRecognizer(drag)
+        // Hidden until the opening animation brings them in.
+        [backdrop, pager.view, chrome].forEach { $0.alpha = 0 }
         photoChanged()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Also covers a swipe-to-close that was started and then cancelled.
         updateSound()
+        if !hasOpened { hasOpened = true; open() }
+    }
+
+    // MARK: Opening, dragging and closing
+
+    /// Grows the photo out of its tile while the background fades in, then hands over to the pager.
+    private func open() {
+        let sourceView = source?()
+        let image = openingImage ?? sourceView.flatMap(Self.image(in:))
+        openingImage = nil
+        guard !UIAccessibility.isReduceMotionEnabled, let sourceView, let image else {
+            UIView.animate(withDuration: 0.25) { [self] in [backdrop, pager.view, chrome].forEach { $0.alpha = 1 } }
+            return
+        }
+        view.isUserInteractionEnabled = false
+        let flight = fly(image, from: sourceView.convert(sourceView.bounds, to: view), cornerRadius: sourceView.layer.cornerRadius)
+        sourceView.alpha = 0
+        UIView.animate(springDuration: Self.duration, bounce: 0) { [self] in
+            flight.frame = fittedFrame(for: image)
+            flight.layer.cornerRadius = 0
+            backdrop.alpha = 1
+            chrome.alpha = 1
+        } completion: { [self] _ in
+            pager.view.alpha = 1
+            flight.removeFromSuperview()
+            self.flight = nil
+            sourceView.alpha = 1
+            view.isUserInteractionEnabled = true
+        }
+    }
+
+    /// Shrinks the photo back into its tile from wherever it is on screen, including mid-drag or zoomed in.
+    private func close() {
+        guard !isClosing else { return }
+        isClosing = true
+        view.isUserInteractionEnabled = false
+        let page = currentPage
+        let image = page?.displayedImage
+        let sourceView = source?()
+        guard !UIAccessibility.isReduceMotionEnabled, let page, let image, let sourceView else {
+            UIView.animate(withDuration: 0.25, animations: { self.view.alpha = 0 }) { _ in
+                self.draggedSource?.alpha = 1
+                self.finishClosing()
+            }
+            return
+        }
+        let flight = fly(image, from: page.imageFrame(in: view), cornerRadius: 0)
+        pager.view.alpha = 0
+        sourceView.alpha = 0
+        let target = sourceView.convert(sourceView.bounds, to: view)
+        UIView.animate(springDuration: Self.duration / 1.2, bounce: 0) { [self] in
+            flight.frame = target
+            flight.layer.cornerRadius = sourceView.layer.cornerRadius
+            backdrop.alpha = 0
+            chrome.alpha = 0
+        } completion: { _ in
+            // The copy now sits exactly over the tile, so showing the tile again is seamless.
+            sourceView.alpha = 1
+            self.draggedSource?.alpha = 1
+            self.finishClosing()
+        }
+    }
+
+    private func finishClosing() {
+        let onClose = onClose
+        dismiss(animated: false) { onClose?() }
+    }
+
+    /// Adds a copy of `image` at `frame`, cropped to fill it, to animate in place of the real photo.
+    private func fly(_ image: UIImage, from frame: CGRect, cornerRadius: CGFloat) -> UIImageView {
+        let flight = UIImageView(image: image)
+        flight.contentMode = .scaleAspectFill
+        flight.clipsToBounds = true
+        flight.layer.cornerCurve = .continuous
+        flight.layer.cornerRadius = cornerRadius
+        flight.frame = frame
+        view.insertSubview(flight, belowSubview: chrome)
+        self.flight = flight
+        return flight
+    }
+
+    /// Where the current photo sits once it fills the screen without cropping, as the pager shows it.
+    private func fittedFrame(for image: UIImage) -> CGRect {
+        let photo = currentPhoto
+        let shape = photo.width > 0 && photo.height > 0 ? CGSize(width: photo.width, height: photo.height) : image.size
+        return AVMakeRect(aspectRatio: shape, insideRect: view.bounds)
+    }
+
+    /// The image a source view is showing: a photo view's own, or the first one inside it, such as in a grid cell.
+    private static func image(in view: UIView) -> UIImage? {
+        if let photo = view as? PhotoImageView { return photo.imageView.image }
+        return view.subviews.lazy.compactMap { image(in: $0) }.first
+    }
+
+    /// The photo follows the finger directly. The background fades over the first third of the screen's
+    /// height, and the buttons over the first 30 points, so they're gone almost as soon as a drag starts.
+    @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
+        let translation = gesture.translation(in: view)
+        let distance = dragFromEdge ? abs(translation.x) : abs(translation.y)
+        switch gesture.state {
+        case .began, .changed:
+            if gesture.state == .began {
+                draggedSource = source?()
+                draggedSource?.alpha = 0
+            }
+            pager.view.transform = CGAffineTransform(translationX: translation.x, y: translation.y)
+            backdrop.alpha = 1 - min(distance / (view.bounds.height * 0.3), 1)
+            chrome.alpha = 1 - min(distance / 30, 1)
+        default:
+            // Past 50 points down (or across, from the edge), letting go closes. Otherwise it settles back.
+            let progress = dragFromEdge ? distance : translation.y
+            if gesture.state == .ended && progress > 50 { close(); return }
+            UIView.animate(springDuration: Self.duration / 1.2, bounce: 0) { [self] in
+                pager.view.transform = .identity
+                backdrop.alpha = 1
+                chrome.alpha = 1
+            } completion: { [weak self] _ in
+                guard let self, !self.isClosing, self.drag.state == .possible else { return }
+                self.draggedSource?.alpha = 1
+            }
+        }
+    }
+
+    /// Only a downward drag, or a swipe in from the leading edge, starts closing. Sideways swipes turn
+    /// the page, and nothing closes while the photo is zoomed in.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === drag else { return true }
+        guard flight == nil, !isClosing, !turning, (currentPage?.zoomScale ?? 1) <= 1.01 else { return false }
+        let velocity = drag.velocity(in: view)
+        let location = drag.location(in: view)
+        let startX = location.x - drag.translation(in: view).x
+        let edgeZone: CGFloat = 30
+        let isSideways = abs(velocity.x) > abs(velocity.y)
+        dragFromEdge = isSideways && (view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            ? startX >= view.bounds.width - edgeZone && velocity.x < 0
+            : startX <= edgeZone && velocity.x > 0)
+        return dragFromEdge || velocity.y > abs(velocity.x)
+    }
+
+    /// The pager and the zoomable photo wait to see whether a drag is closing the viewer before they move.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === drag && otherGestureRecognizer is UIPanGestureRecognizer
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -109,7 +280,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     private func updateSound() {
         sound.isHidden = !currentPhoto.isVideo
-        sound.configuration?.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill")
+        sound.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill", withConfiguration: Palette.symbol)
         sound.accessibilityLabel = VideoSound.isOn ? "Mute" : "Unmute"
         VideoSound.route(audible: currentPhoto.isVideo && VideoSound.isOn)
     }
@@ -169,7 +340,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         turning = false
         if completed, let current = currentPage { currentIndex = current.index; photoChanged() }
     }
-    override func accessibilityPerformEscape() -> Bool { dismiss(animated: true); return true }
+    override func accessibilityPerformEscape() -> Bool { close(); return true }
 }
 
 final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
@@ -208,7 +379,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        // Clear, so the grid shows around the photo while it's dragged. The viewer draws the background.
+        view.backgroundColor = .clear
         view.addSubview(scroll)
         scroll.pin(to: view)
         scroll.minimumZoomScale = 1
@@ -218,7 +390,7 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         scroll.showsVerticalScrollIndicator = false
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.addSubview(photoView)
-        photoView.backgroundColor = .black
+        photoView.backgroundColor = .clear
         photoView.isAccessibilityElement = true
         // Nothing but the Back button is drawn over the photo. VoiceOver still hears the date and position.
         photoView.accessibilityLabel = photo.accessibleTitle
@@ -293,6 +465,15 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         video?.stop()
     }
 
+    /// The image on screen, for the viewer's closing animation.
+    var displayedImage: UIImage? { photoView.imageView.image }
+
+    /// Where the photo's pixels are on screen, allowing for zoom and any drag, in `target`'s coordinates.
+    func imageFrame(in target: UIView) -> CGRect {
+        let shape = photoView.imageView.image?.size ?? photoView.bounds.size
+        return photoView.convert(AVMakeRect(aspectRatio: shape, insideRect: photoView.bounds), to: target)
+    }
+
     func setMuted(_ muted: Bool) {
         guard photo.isVideo else { return }
         video?.isMuted = muted
@@ -349,15 +530,17 @@ final class DownloadProgressView: UIView {
 
     init() {
         super.init(frame: .zero)
-        backgroundColor = UIColor(white: 0.12, alpha: 0.9)
-        for (shape, opacity) in [(track, 0.25), (fill, 1.0)] {
+        backgroundColor = .secondarySystemBackground.withAlphaComponent(0.9)
+        for shape in [track, fill] {
             shape.fillColor = nil
-            shape.strokeColor = UIColor.white.withAlphaComponent(opacity).cgColor
             shape.lineWidth = 2.5
             shape.lineCap = .round
             layer.addSublayer(shape)
         }
         fill.strokeEnd = 0
+        updateRingColors()
+        // Layers take fixed colours, so they need resolving again when light or dark mode changes.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateRingColors() }
         alpha = 0
         isUserInteractionEnabled = false
         isAccessibilityElement = true
@@ -371,6 +554,12 @@ final class DownloadProgressView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func updateRingColors() {
+        let ink = UIColor.label.resolvedColor(with: traitCollection)
+        track.strokeColor = ink.withAlphaComponent(0.25).cgColor
+        fill.strokeColor = ink.cgColor
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -400,5 +589,14 @@ final class DownloadProgressView: UIView {
         fill.strokeEnd = max(0.04, min(progress, 1))
         accessibilityValue = progress.formatted(.percent.precision(.fractionLength(0)))
         if alpha < 1 { UIView.animate(withDuration: 0.2) { self.alpha = 1 } }
+    }
+}
+
+/// A full-screen layer for controls that only takes touches on the controls themselves, so drags,
+/// swipes and pinches anywhere else reach the photo underneath.
+private final class PassthroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
     }
 }
