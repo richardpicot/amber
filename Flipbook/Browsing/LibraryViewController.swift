@@ -42,10 +42,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// A safety limit on previews playing at once, to spare battery and decoding work. A phone screen
     /// rarely shows more than this many videos at a time.
     private static let maxMotionPreviews = 4
-    private lazy var header = PhotoLibraryHeader(scrollView: collection)
+    /// The photo grid's navigation bar: no background of its own, so the system draws the soft scroll edge
+    /// effect behind the title and glass button as photos pass underneath.
+    private static let photoBarAppearance: UINavigationBarAppearance = {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        return appearance
+    }()
     private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
-    /// White over the header's dark wash once photos scroll under it; otherwise it follows the system.
-    override var preferredStatusBarStyle: UIStatusBarStyle { isPhotoMode && header.isOverContent ? .lightContent : .default }
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -75,14 +79,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             guard let self, let photo = self.sections[path.section].items[path.item].photo else { return 1 }
             return MasonryLayout.tileRatio(width: photo.width, height: photo.height, id: photo.id)
         }
-        view.addSubview(header)
-        header.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: view.topAnchor),
-            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: view.trailingAnchor)
-        ])
-        header.isHidden = true
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
         hold.minimumPressDuration = 0.3
@@ -122,11 +118,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             lastWidth = collection.bounds.width
             collection.collectionViewLayout.invalidateLayout()
         }
-        if isPhotoMode {
-            // The grid starts below the header and scrolls up behind it, into the soft scroll edge.
-            let insets = UIEdgeInsets(top: header.frame.maxY, left: 0, bottom: view.safeAreaInsets.bottom + 8, right: 0)
-            if collection.contentInset != insets { collection.contentInset = insets }
-        }
         if scrollToTopOnLayout && collection.bounds.width > 0 && !sections.isEmpty {
             scrollToTopOnLayout = false
             collection.layoutIfNeeded()
@@ -163,7 +154,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             permission?.removeFromParent()
             permission = nil
             // Albums can change without the visible photos changing, so the menu always refreshes.
-            if changed || sections.isEmpty { rebuild() } else { updateMenu(); updateHeader() }
+            if changed || sections.isEmpty { rebuild() } else { updateMenu(); updateTitle() }
         }
     }
 
@@ -194,26 +185,30 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         else { scrollToTopOnLayout = true }
         view.setNeedsLayout()
         view.layoutIfNeeded()
-        updateHeader()
+        updateTitle()
         updateMenu()
         updateMotionPreviews()
     }
 
-    /// Photo mode swaps the navigation bar for `PhotoLibraryHeader` over a plain grid, like iOS Photos.
-    /// The bookshelf and permission screens keep the paper-coloured navigation bar from `SceneDelegate`.
+    /// Photo mode gives the navigation bar a clear background over a plain grid, like iOS Photos, and hides
+    /// it while scrolling down through photos, as in News. The bookshelf and permission screens keep the
+    /// paper-coloured navigation bar from `SceneDelegate`.
     private func updateChromeStyle() {
         let photoMode = isPhotoMode
-        header.isHidden = !photoMode
-        navigationController?.setNavigationBarHidden(photoMode, animated: false)
+        // The system's own bar minimization (iOS 27): scrolling down through the grid tucks the bar away,
+        // as in News, and scrolling back up restores it. On iOS 26 the bar simply stays.
+        if #available(iOS 27.0, *) {
+            navigationItem.navigationBarMinimization.minimizationBehavior = photoMode ? .onScrollDown : .never
+        }
+        navigationItem.standardAppearance = photoMode ? Self.photoBarAppearance : nil
+        navigationItem.scrollEdgeAppearance = photoMode ? Self.photoBarAppearance : nil
+        menuButton.image = UIImage(systemName: photoMode ? "line.3.horizontal.decrease" : "ellipsis", withConfiguration: Palette.symbol)
+        updateTitle()
         // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
-        // The header and status bar switch to a dark style while photos are scrolled under the header.
         let background = photoMode ? UIColor.systemBackground : Palette.paper
         collection.backgroundColor = background
         view.backgroundColor = background
-        collection.contentInsetAdjustmentBehavior = photoMode ? .never : .automatic
-        if !photoMode { collection.contentInset = .init(top: 0, left: 0, bottom: 28, right: 0) }
-        updateHeaderStyle(animated: false)
-        setNeedsStatusBarAppearanceUpdate()
+        collection.contentInset = .init(top: 0, left: 0, bottom: photoMode ? 8 : 28, right: 0)
     }
 
     private func leadingVisiblePath() -> IndexPath? {
@@ -224,9 +219,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         } ?? collection.indexPathsForVisibleItems.sorted().last
     }
 
-    /// The header names what's being browsed: "Library", or the selected album.
-    private func updateHeader() {
-        header.showAlbum(library.selectedAlbum?.title ?? "Library")
+    /// The bar names what's being browsed: "Library", or the selected album. Elsewhere it says "Flipbook".
+    private func updateTitle() {
+        navigationItem.title = isPhotoMode ? library.selectedAlbum?.title ?? "Library" : "Flipbook"
     }
 
     private func updateMenu() {
@@ -252,7 +247,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         children.append(UIMenu(options: .displayInline, children: [albumMenu(), screenCaptureToggle()].compactMap { $0 }))
         if !books { children.append(timescales); children.append(motionMenu()) }
         menuButton.menu = UIMenu(title: "Browse your memories", children: children)
-        header.menuButton.menu = menuButton.menu
     }
 
     /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
@@ -474,16 +468,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateMotionPreviews()
-        updateHeaderStyle(animated: true)
-    }
-
-    /// The header turns dark as soon as photos start passing under it, and back as they leave.
-    private func updateHeaderStyle(animated: Bool) {
-        let overContent = isPhotoMode && collection.contentOffset.y > -collection.adjustedContentInset.top + 1
-        guard overContent != header.isOverContent else { return }
-        header.setOverContent(overContent, animated: animated)
-        if animated { UIView.animate(withDuration: 0.25) { self.setNeedsStatusBarAppearanceUpdate() } }
-        else { setNeedsStatusBarAppearanceUpdate() }
     }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {

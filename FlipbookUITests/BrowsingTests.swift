@@ -104,13 +104,12 @@ final class BrowsingTests: XCTestCase {
 
     func testHeaderNamesLibrary() {
         let app = launch()
-        let album = app.staticTexts["libraryAlbum"]
-        XCTAssertTrue(album.waitForExistence(timeout: 5))
-        XCTAssertEqual(album.label, "Library", "With no album selected, the header names the whole library.")
+        let album = app.navigationBars.staticTexts["Library"]
+        XCTAssertTrue(album.waitForExistence(timeout: 5), "With no album selected, the bar names the whole library.")
         XCTAssertFalse(app.staticTexts["Your photos"].exists)
         screenshot("Library header", app: app)
         for _ in 0..<3 { app.collectionViews["photoLibrary"].swipeDown() }
-        XCTAssertEqual(album.label, "Library", "The header stays put while scrolling.")
+        XCTAssertEqual(album.label, "Library", "Scrolling back up keeps the bar showing.")
         XCTAssertTrue(app.buttons["viewOptions"].isHittable)
     }
 
