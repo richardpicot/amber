@@ -62,6 +62,8 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private let mediaQueue = DispatchQueue(label: "app.flipbook.media", qos: .userInitiated)
     private var generation = 0
     private var hasLoaded = false
+    /// A library change that arrived while a load was running; one more load runs when it finishes.
+    private var reloadPending = false
 
     var canBrowse: Bool { authorization == .authorized || authorization == .limited }
 
@@ -102,11 +104,14 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
+    /// iCloud can report changes many times a minute while it syncs. Changes during a load are folded into a
+    /// single follow-up load, rather than restarting the read each time.
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-            self.canBrowse ? self.reload() : self.refreshAuthorization()
+            guard self.canBrowse else { self.refreshAuthorization(); return }
+            if self.isLoading { self.reloadPending = true } else { self.reload() }
         }
     }
 
@@ -142,11 +147,14 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         !subtypes.isDisjoint(with: [.photoScreenshot, .videoScreenRecording])
     }
 
-    /// Reads the library in three steps so the grid can appear long before a large library is fully read:
-    /// the first screenful of photos, then the rest, then the album list (needed only by the menu).
-    /// `isLoading` stays true until every photo has arrived.
+    /// Reads the library, then the album list (needed only by the menu). On a fresh start, with nothing on screen
+    /// yet, the first screenful of photos is handed over before the rest so the grid appears straight away.
+    /// Later loads replace the photos in one go: handing over a first batch then would briefly shrink what's
+    /// on screen, such as years collapsing to just the latest. `isLoading` stays true until every photo arrives.
     private func reload() {
         generation += 1
+        reloadPending = false
+        let progressive = photos.isEmpty
         let requestGeneration = generation
         let albumID = selectedAlbumID
         let excluding = excludesScreenCaptures
@@ -174,7 +182,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                                     duration: asset.mediaType == .video ? asset.duration : nil,
                                     isLive: asset.mediaSubtypes.contains(.photoLive)))
                 assets[asset.localIdentifier] = asset
-                if !sentFirstBatch && photos.count == Self.firstBatch {
+                if progressive && !sentFirstBatch && photos.count == Self.firstBatch {
                     sentFirstBatch = true
                     let (firstPhotos, firstAssets) = (photos, assets)
                     DispatchQueue.main.async {
@@ -202,6 +210,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 self.hasLoaded = true
                 self.isLoading = false
                 self.notify()
+                if self.reloadPending { self.reload() }
             }
             // Albums last: only the menu needs them.
             let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)

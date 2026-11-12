@@ -22,6 +22,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// in place; setting this to `true` brings back the Photo library / Photo books choice in the menu.
     private static let showsPhotoBooks = false
     private var lastIDs: [String] = []
+    /// Set when the person changes the album, sort order or screenshots, so the grid opens at the top of the
+    /// new set. Other library updates, such as iCloud syncing, keep the grid where it is.
+    private var startAtTop = false
     private var observer: NSObjectProtocol?
     private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
@@ -181,7 +184,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             // Choosing an album drops back to all photos, even if the photos shown happen not to change.
             let needsAllPhotos = !timescalesAvailable && scale != .all
             if extended && !needsAllPhotos { rebuild(keepingPosition: true) }
-            else if changed || sections.isEmpty || needsAllPhotos { rebuild() } else { updateMenu(); updateTitle() }
+            else if changed || sections.isEmpty || needsAllPhotos {
+                // Stay on the photo at the top of the screen, unless the person asked for a different set.
+                let anchor = startAtTop ? nil : visibleAnchor()
+                if !library.isLoading { startAtTop = false }
+                rebuild(anchor: anchor)
+            } else {
+                if !library.isLoading { startAtTop = false }
+                updateMenu(); updateTitle()
+            }
         }
     }
 
@@ -348,6 +359,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             UIAction(title: option.title, state: library.oldestFirst == option.oldest ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 // The library re-reads in the new order; the grid then opens at its top.
+                self.startAtTop = true
                 self.library.setOldestFirst(option.oldest)
             }
         }
@@ -359,6 +371,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         UIAction(title: "Screenshots", subtitle: "Includes screen recordings", image: UIImage(systemName: "camera.viewfinder"),
                  state: library.excludesScreenCaptures ? .off : .on) { [weak self] _ in
             guard let self else { return }
+            self.startAtTop = true
             self.library.excludeScreenCaptures(!self.library.excludesScreenCaptures)
         }
     }
@@ -368,10 +381,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         guard !library.albums.isEmpty else { return nil }
         let selected = library.selectedAlbum
         let wholeLibrary = UIAction(title: "Library", image: UIImage(systemName: "photo.on.rectangle"),
-                                    state: selected == nil ? .on : .off) { [weak self] _ in self?.library.selectAlbum(nil) }
+                                    state: selected == nil ? .on : .off) { [weak self] _ in self?.startAtTop = true; self?.library.selectAlbum(nil) }
         let albums = library.albums.map { album in
             UIAction(title: album.title, image: UIImage(systemName: "rectangle.stack"),
-                     state: album == selected ? .on : .off) { [weak self] _ in self?.library.selectAlbum(album) }
+                     state: album == selected ? .on : .off) { [weak self] _ in self?.startAtTop = true; self?.library.selectAlbum(album) }
         }
         return UIMenu(title: "Album", subtitle: selected?.title ?? "Library", image: UIImage(systemName: "rectangle.stack"),
                       children: [UIMenu(options: .displayInline, children: [wholeLibrary]),
