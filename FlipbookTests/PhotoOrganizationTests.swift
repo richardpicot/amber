@@ -89,6 +89,33 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(MasonryLayout.tileRatio(width: 0, height: 0, id: "broken"), 1, "Missing dimensions fall back to a square.")
     }
 
+    func testBentoTemplatesFillTheCardWithoutOverlap() {
+        let card = CGSize(width: 177, height: 177)
+        for (count, options) in BentoLayout.templates {
+            for template in options {
+                XCTAssertEqual(template.count, count, "A \(count)-photo template holds \(count) photos.")
+                // On the 6 × 6 grid, the tiles cover the whole card exactly once.
+                XCTAssertEqual(template.reduce(0) { $0 + $1.width * $1.height }, 36, "Template \(template) leaves a gap or overlaps.")
+                let frames = BentoLayout.frames(for: template, in: card, gap: 2)
+                for (index, frame) in frames.enumerated() {
+                    XCTAssertTrue(CGRect(origin: .zero, size: card).contains(frame))
+                    XCTAssertGreaterThan(frame.width, 20)
+                    for other in frames.dropFirst(index + 1) { XCTAssertFalse(frame.intersects(other)) }
+                }
+            }
+        }
+        XCTAssertEqual(BentoLayout.template(photoCount: 40, id: "2026").count, BentoLayout.maxTiles, "Big periods show the most photos a card holds.")
+        XCTAssertEqual(BentoLayout.template(photoCount: 2, id: "2026"), BentoLayout.template(photoCount: 2, id: "2026"), "A card keeps its arrangement.")
+    }
+
+    func testBentoPicksACrossSectionOfThePeriod() {
+        XCTAssertEqual(BentoLayout.crossSection(of: 100, count: 5), [10, 30, 50, 70, 90], "Picks come from across the period, not its first few photos.")
+        XCTAssertEqual(BentoLayout.crossSection(of: 3, count: 5), [0, 1, 2], "Small periods show every photo.")
+        XCTAssertEqual(BentoLayout.crossSection(of: 0, count: 5), [])
+        let picks = BentoLayout.crossSection(of: 7, count: 5)
+        XCTAssertEqual(Set(picks).count, picks.count, "No photo is shown twice.")
+    }
+
     func testScreenshotsAndScreenRecordingsAreScreenCaptures() {
         XCTAssertTrue(PhotoLibrary.isScreenCapture(.photoScreenshot))
         XCTAssertTrue(PhotoLibrary.isScreenCapture(.videoScreenRecording))

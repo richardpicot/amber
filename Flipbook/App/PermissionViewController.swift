@@ -75,18 +75,18 @@ final class PermissionViewController: UIViewController {
             explanation.text = "A parent can check Screen Time or device restrictions to allow access to photos."
             action.isHidden = true
         case .limited, .authorized:
-            heading.text = library.isLoading ? "Gathering your moments…" : "A little room for memories."
-            if library.isLoading { explanation.text = "Your photos will appear here shortly." }
-            else if library.hiddenScreenCaptureCount > 0 {
+            // Only shown once loading has finished with nothing to show: while loading, the grid itself appears.
+            heading.text = "A little room for memories."
+            if library.hiddenScreenCaptureCount > 0 {
                 // Without this, hiding screenshots in a library of only screenshots would leave an empty
                 // screen with no menu to turn the option back off.
                 explanation.text = "Everything here is a screenshot or screen recording, and those are hidden."
             }
             else if library.authorization == .limited { explanation.text = "No photos are available yet. Choose photos to fill your first book." }
             else { explanation.text = "There are no photos in this library yet. Photos you add to your device will appear here." }
-            let canShowScreenCaptures = !library.isLoading && library.hiddenScreenCaptureCount > 0
+            let canShowScreenCaptures = library.hiddenScreenCaptureCount > 0
             action.configuration?.title = canShowScreenCaptures ? "Show screenshots" : "Choose more photos"
-            action.isHidden = library.isLoading || (library.authorization == .authorized && !canShowScreenCaptures)
+            action.isHidden = library.authorization == .authorized && !canShowScreenCaptures
         default:
             heading.text = "Little hands.\nBig memories."
             explanation.text = "A place to explore your photos, safely. Choose the memories you’d like to put in little hands."
@@ -96,7 +96,7 @@ final class PermissionViewController: UIViewController {
     }
 
     private func act() {
-        if library.canBrowse && !library.isLoading && library.hiddenScreenCaptureCount > 0 {
+        if library.canBrowse && library.hiddenScreenCaptureCount > 0 {
             library.excludeScreenCaptures(false)
             return
         }

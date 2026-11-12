@@ -44,6 +44,8 @@ struct PhotoGroup: Sendable {
 enum Timescale: Int, CaseIterable {
     case years, months, all
     var title: String { ["Years", "Months", "All photos"][rawValue] }
+    /// The symbol for each level in the menu.
+    var symbol: String { ["square.stack.3d.up", "calendar", "square.grid.2x2"][rawValue] }
 }
 
 enum PhotoGrouping {

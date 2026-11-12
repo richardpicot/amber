@@ -42,8 +42,6 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private var dragFromEdge = false
     /// Hidden during a drag, leaving a gap in the grid for the photo to return to.
     private weak var draggedSource: UIView?
-    /// A quick spring with no overshoot for opening. Closing and settling run a little faster.
-    private static let duration: TimeInterval = 0.3
 
     init(photos: [Photo], selectedID: String, library: PhotoLibrary, placeholder: UIImage? = nil) {
         precondition(!photos.isEmpty)
@@ -80,11 +78,11 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         pager.setViewControllers([page(currentIndex)], direction: .forward, animated: false)
         view.addSubview(chrome)
         chrome.pin(to: view)
-        back = UIBarButtonItem(image: UIImage(systemName: "chevron.left", withConfiguration: Palette.symbol),
+        back = UIBarButtonItem(image: UIImage(systemName: "chevron.left"),
                                primaryAction: UIAction { [weak self] _ in self?.close() })
         back.accessibilityLabel = "Back to photos"
         back.accessibilityIdentifier = "closePhoto"
-        sound = UIBarButtonItem(image: UIImage(systemName: "speaker.slash.fill", withConfiguration: Palette.symbol),
+        sound = UIBarButtonItem(image: UIImage(systemName: "speaker.slash.fill"),
                                 primaryAction: UIAction { [weak self] _ in self?.toggleSound() })
         sound.accessibilityIdentifier = "videoSound"
         let item = UINavigationItem()
@@ -131,13 +129,13 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let image = openingImage ?? sourceView.flatMap(Self.image(in:))
         openingImage = nil
         guard !UIAccessibility.isReduceMotionEnabled, let sourceView, let image else {
-            UIView.animate(withDuration: 0.25) { [self] in [backdrop, pager.view, chrome].forEach { $0.alpha = 1 } }
+            UIView.animate(withDuration: Motion.fade) { [self] in [backdrop, pager.view, chrome].forEach { $0.alpha = 1 } }
             return
         }
         view.isUserInteractionEnabled = false
         let flight = fly(image, from: sourceView.convert(sourceView.bounds, to: view), cornerRadius: sourceView.layer.cornerRadius)
         sourceView.alpha = 0
-        UIView.animate(springDuration: Self.duration, bounce: 0) { [self] in
+        UIView.animate(springDuration: Motion.open, bounce: 0) { [self] in
             flight.frame = fittedFrame(for: image)
             flight.layer.cornerRadius = 0
             backdrop.alpha = 1
@@ -160,7 +158,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let image = page?.displayedImage
         let sourceView = source?()
         guard !UIAccessibility.isReduceMotionEnabled, let page, let image, let sourceView else {
-            UIView.animate(withDuration: 0.25, animations: { self.view.alpha = 0 }) { _ in
+            UIView.animate(withDuration: Motion.fade, animations: { self.view.alpha = 0 }) { _ in
                 self.draggedSource?.alpha = 1
                 self.finishClosing()
             }
@@ -170,7 +168,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         pager.view.alpha = 0
         sourceView.alpha = 0
         let target = sourceView.convert(sourceView.bounds, to: view)
-        UIView.animate(springDuration: Self.duration / 1.2, bounce: 0) { [self] in
+        UIView.animate(springDuration: Motion.close, bounce: 0) { [self] in
             flight.frame = target
             flight.layer.cornerRadius = sourceView.layer.cornerRadius
             backdrop.alpha = 0
@@ -232,7 +230,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             // Past 50 points down (or across, from the edge), letting go closes. Otherwise it settles back.
             let progress = dragFromEdge ? distance : translation.y
             if gesture.state == .ended && progress > 50 { close(); return }
-            UIView.animate(springDuration: Self.duration / 1.2, bounce: 0) { [self] in
+            UIView.animate(springDuration: Motion.close, bounce: 0) { [self] in
                 pager.view.transform = .identity
                 backdrop.alpha = 1
                 chrome.alpha = 1
@@ -280,7 +278,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     private func updateSound() {
         sound.isHidden = !currentPhoto.isVideo
-        sound.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill", withConfiguration: Palette.symbol)
+        sound.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill")
         sound.accessibilityLabel = VideoSound.isOn ? "Mute" : "Unmute"
         VideoSound.route(audible: currentPhoto.isVideo && VideoSound.isOn)
     }

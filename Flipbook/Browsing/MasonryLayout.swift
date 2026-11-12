@@ -18,11 +18,8 @@ final class MasonryLayout: UICollectionViewLayout {
     /// The result stays between 0.66 (landscape) and 1.6 (tall portrait); the thumbnail is cropped to fit.
     static func tileRatio(width: Int, height: Int, id: String) -> CGFloat {
         guard width > 0, height > 0 else { return 1 }
-        // FNV-1a: a tiny hash that, unlike Swift's `hashValue`, gives the same answer on every launch.
-        var hash: UInt64 = 0xcbf29ce484222325
-        for byte in id.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
         let variations: [CGFloat] = [0.8, 0.9, 1, 1.15, 1.3]
-        let ratio = CGFloat(height) / CGFloat(width) * variations[Int(hash % UInt64(variations.count))]
+        let ratio = CGFloat(height) / CGFloat(width) * variations[Int(StableHash.of(id) % UInt64(variations.count))]
         return min(max(ratio, 0.66), 1.6)
     }
 

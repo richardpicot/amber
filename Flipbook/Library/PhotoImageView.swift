@@ -21,7 +21,7 @@ final class PhotoImageView: UIView {
         addSubview(spinner)
         spinner.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([spinner.centerXAnchor.constraint(equalTo: centerXAnchor), spinner.centerYAnchor.constraint(equalTo: centerYAnchor)])
-        retry.setImage(UIImage(systemName: "arrow.clockwise.icloud", withConfiguration: Palette.symbol), for: .normal)
+        retry.setImage(UIImage(systemName: "arrow.clockwise.icloud"), for: .normal)
         retry.tintColor = .secondaryLabel
         retry.accessibilityLabel = "Photo unavailable. Try loading again"
         retry.addAction(UIAction { [weak self] _ in self?.retryAction?() }, for: .touchUpInside)

@@ -102,6 +102,20 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
     }
 
+    func testEdgeSwipeGoesUpALevel() {
+        let app = launch()
+        XCTAssertTrue(visibleCell(app, prefix: "photo-").exists)
+        let swipe = { app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))) }
+        // Year cards are labelled "2026, 18 photos"; month cards "November 2026, 6 photos".
+        let yearCard = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'period-' AND label MATCHES %@", "[0-9]{4}, .*")).firstMatch
+        swipe()
+        XCTAssertTrue(visibleCell(app, prefix: "period-").exists, "All photos goes up to months.")
+        XCTAssertFalse(yearCard.exists, "One swipe goes up one level, to months.")
+        swipe()
+        XCTAssertTrue(yearCard.waitForExistence(timeout: 3), "Months go up to years.")
+    }
+
     func testHeaderNamesLibrary() {
         let app = launch()
         let album = app.navigationBars.staticTexts["Library"]

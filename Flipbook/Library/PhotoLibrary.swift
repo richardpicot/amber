@@ -41,9 +41,17 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var selectedAlbum: PhotoAlbum?
     private var selectedAlbumID = UserDefaults.standard.string(forKey: PhotoLibrary.selectedAlbumKey)
     private static let selectedAlbumKey = "selectedAlbumID"
-    /// Leaves screenshots and screen recordings out of the grid, photo books and album list. Remembered between launches.
-    private(set) var excludesScreenCaptures = UserDefaults.standard.bool(forKey: PhotoLibrary.excludesScreenCapturesKey)
+    /// Leaves screenshots and screen recordings out of the grid, photo books and album list. On until the person
+    /// chooses to show them; remembered between launches.
+    private(set) var excludesScreenCaptures = UserDefaults.standard.object(forKey: PhotoLibrary.excludesScreenCapturesKey) as? Bool ?? true
     private static let excludesScreenCapturesKey = "excludeScreenshots"
+    /// Newest first unless the person chooses oldest first. Applied in the fetch itself, so the first photos
+    /// to load are the ones at the top of the grid. Remembered between launches.
+    private(set) var oldestFirst = UserDefaults.standard.bool(forKey: PhotoLibrary.oldestFirstKey)
+    private static let oldestFirstKey = "oldestFirst"
+    /// How many photos to hand over before the rest: comfortably more than a screenful, so the grid can
+    /// appear straight away while the remainder of a large library is read in the background.
+    private static let firstBatch = 150
     /// How many screenshots and screen recordings the last fetch left out, so an empty screen can say why.
     private(set) var hiddenScreenCaptureCount = 0
     private(set) var isLoading = false
@@ -120,31 +128,44 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         reload()
     }
 
+    /// Switches between newest first and oldest first everywhere in the app.
+    func setOldestFirst(_ oldest: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard oldest != oldestFirst else { return }
+        oldestFirst = oldest
+        UserDefaults.standard.set(oldest, forKey: Self.oldestFirstKey)
+        reload()
+    }
+
     /// Screenshots and screen recordings, which PhotoKit marks with a media subtype.
     static func isScreenCapture(_ subtypes: PHAssetMediaSubtype) -> Bool {
         !subtypes.isDisjoint(with: [.photoScreenshot, .videoScreenRecording])
     }
 
+    /// Reads the library in three steps so the grid can appear long before a large library is fully read:
+    /// the first screenful of photos, then the rest, then the album list (needed only by the menu).
+    /// `isLoading` stays true until every photo has arrived.
     private func reload() {
         generation += 1
         let requestGeneration = generation
         let albumID = selectedAlbumID
         let excluding = excludesScreenCaptures
+        let ascending = oldestFirst
         isLoading = true
         notify()
         fetchQueue.async { [weak self] in
-            let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
-            // A deleted or emptied album falls back to the whole library.
-            let album = albums.first { $0.id == albumID }
-            let collection = album.flatMap {
-                PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0.id], options: nil).firstObject
+            // The chosen album, looked up directly so photos don't wait for the album list.
+            let collection = albumID.flatMap {
+                PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0], options: nil).firstObject
             }
+            let album = collection.map { PhotoAlbum(id: $0.localIdentifier, title: $0.localizedTitle ?? "Untitled album") }
             let options = Self.mediaOptions()
-            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: ascending)]
             let result = collection.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
             var photos: [Photo] = []
             var assets: [String: PHAsset] = [:]
             var hidden = 0
+            var sentFirstBatch = false
             result.enumerateObjects { asset, _, _ in
                 // Filtered here rather than in the fetch predicate: this loop already visits every asset,
                 // and it can count what it hides for the empty screen.
@@ -153,20 +174,40 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                                     duration: asset.mediaType == .video ? asset.duration : nil,
                                     isLive: asset.mediaSubtypes.contains(.photoLive)))
                 assets[asset.localIdentifier] = asset
+                if !sentFirstBatch && photos.count == Self.firstBatch {
+                    sentFirstBatch = true
+                    let (firstPhotos, firstAssets) = (photos, assets)
+                    DispatchQueue.main.async {
+                        guard let self, requestGeneration == self.generation else { return }
+                        self.photos = firstPhotos
+                        self.assets = firstAssets
+                        self.selectedAlbum = album
+                        self.notify()
+                    }
+                }
             }
             DispatchQueue.main.async {
                 guard let self, requestGeneration == self.generation else { return }
-                self.photos = photos
-                self.assets = assets
-                self.albums = albums
-                self.hiddenScreenCaptureCount = hidden
-                self.selectedAlbum = collection == nil ? nil : album
-                if self.selectedAlbum == nil, self.selectedAlbumID != nil {
+                // A deleted album, or one left with nothing to show, falls back to the whole library.
+                if albumID != nil && (collection == nil || photos.isEmpty) {
                     self.selectedAlbumID = nil
                     UserDefaults.standard.removeObject(forKey: Self.selectedAlbumKey)
+                    self.reload()
+                    return
                 }
+                self.photos = photos
+                self.assets = assets
+                self.hiddenScreenCaptureCount = hidden
+                self.selectedAlbum = album
                 self.hasLoaded = true
                 self.isLoading = false
+                self.notify()
+            }
+            // Albums last: only the menu needs them.
+            let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
+            DispatchQueue.main.async {
+                guard let self, requestGeneration == self.generation else { return }
+                self.albums = albums
                 self.notify()
             }
         }

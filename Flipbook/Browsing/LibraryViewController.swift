@@ -26,6 +26,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
+    /// Swiping in from the leading edge goes up a level: all photos to months, months to years.
+    private lazy var edgeSwipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped))
+    /// The photo the edge swipe zooms out from, and whether this swipe has already gone up a level.
+    private var edgeAnchor: String?
+    private var edgeSwipeHandled = false
     /// The tile being pressed and held, which plays whatever the motion previews setting.
     private var heldPath: IndexPath?
     /// A tap felt when a press and hold starts a video or Live Photo, as in Photos.
@@ -33,6 +38,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var lastWidth: CGFloat = 0
     private var timelinePhotos: [Photo] = []
     private var scrollToTopOnLayout = false
+    /// True while the zoom between years, months and all photos is animating, so a pinch can't stack zooms.
+    private var isZooming = false
     /// The person's own on/off choice for motion previews, or `nil` until they make one.
     private var motionPreviewsChoice = UserDefaults.standard.object(forKey: LibraryViewController.motionPreviewsKey) as? Bool
     private static let motionPreviewsKey = "motionPreviews"
@@ -49,7 +56,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         appearance.configureWithTransparentBackground()
         return appearance
     }()
-    private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && !library.photos.isEmpty }
+    /// The photo grid and its bar. Shown while the library is still loading too, so a fresh launch goes straight
+    /// to the real screen and photos fill in, rather than to a separate loading screen.
+    private var isPhotoMode: Bool { !books && permission == nil && library.canBrowse && (!library.photos.isEmpty || library.isLoading) }
+    /// Years and months summarise the whole library. An album is a hand-picked set rather than a timeline,
+    /// so it always shows as all photos, with the other levels shown but disabled in the menu.
+    private var timescalesAvailable: Bool { library.selectedAlbum == nil }
+    /// Months are grouped by year, with the year as a large title where the grid breaks between years.
+    private var showsYearTitles: Bool { !books && scale == .months }
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -62,6 +76,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         navigationItem.backButtonTitle = "Library"
         collection.backgroundColor = Palette.paper
         collection.alwaysBounceVertical = true
+        // Cells highlight the instant a finger lands, so photos and cards press in on touch down. Scrolling
+        // still works: a drag cancels the highlight and the cell springs back.
+        collection.delaysContentTouches = false
         collection.showsVerticalScrollIndicator = false
         collection.dataSource = self
         collection.delegate = self
@@ -72,6 +89,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.register(PeriodCell.self, forCellWithReuseIdentifier: "period")
         collection.register(BookCell.self, forCellWithReuseIdentifier: "book")
         collection.register(LibraryHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
+        collection.register(YearHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "year")
         view.addSubview(collection)
         collection.pin(to: view)
         collection.topEdgeEffect.style = .soft
@@ -80,11 +98,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             return MasonryLayout.tileRatio(width: photo.width, height: photo.height, id: photo.id)
         }
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        edgeSwipe.edges = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
+        edgeSwipe.delegate = self
+        view.addGestureRecognizer(edgeSwipe)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
         hold.minimumPressDuration = 0.3
         hold.delegate = self
         collection.addGestureRecognizer(hold)
-        menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis", withConfiguration: Palette.symbol), menu: nil)
+        menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
         menuButton.accessibilityLabel = "View options"
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
@@ -128,13 +149,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func libraryChanged() {
         let ids = library.photos.map(\.id)
         let changed = ids != lastIDs
-        if !library.canBrowse || (changed && !library.isLoading) {
+        // The rest of the library arriving after the first screenful: same photos at the top, more below.
+        let extended = !lastIDs.isEmpty && ids.count > lastIDs.count && ids.starts(with: lastIDs)
+        if !library.canBrowse || (changed && !extended && !library.isLoading) {
             // Access may have been revoked or the visible asset removed while browsing.
             navigationController?.dismiss(animated: false)
             navigationController?.popToRootViewController(animated: false)
         }
         lastIDs = ids
-        let needsPermission = !library.canBrowse || library.photos.isEmpty
+        // Loading counts as having photos: the grid shows straight away and fills in.
+        let needsPermission = !library.canBrowse || (library.photos.isEmpty && !library.isLoading)
         collection.isHidden = needsPermission
         menuButton.isHidden = needsPermission
         if needsPermission {
@@ -154,13 +178,21 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             permission?.removeFromParent()
             permission = nil
             // Albums can change without the visible photos changing, so the menu always refreshes.
-            if changed || sections.isEmpty { rebuild() } else { updateMenu(); updateTitle() }
+            // Choosing an album drops back to all photos, even if the photos shown happen not to change.
+            let needsAllPhotos = !timescalesAvailable && scale != .all
+            if extended && !needsAllPhotos { rebuild(keepingPosition: true) }
+            else if changed || sections.isEmpty || needsAllPhotos { rebuild() } else { updateMenu(); updateTitle() }
         }
     }
 
-    private func rebuild(anchor: String? = nil) {
-        // Newest first, as in Instagram or Substack: the grid opens on the latest photos at the top.
+    /// Rebuilds the grid from the library. With `keepingPosition`, the grid stays where it is: used when more
+    /// photos arrive below the ones already shown, so nothing on screen moves.
+    private func rebuild(anchor: String? = nil, keepingPosition: Bool = false) {
+        if !timescalesAvailable { scale = .all }
+        // Newest first by default, as in Instagram or Substack: the grid opens on the latest photos at the top.
+        // Oldest first is applied by the library's fetch, so years, months and photos all run forwards in time.
         timelinePhotos = library.photos
+        let offset = collection.contentOffset
         let years = PhotoGrouping.groups(timelinePhotos, by: .year)
         if books {
             sections = [Section(title: "", items: years.enumerated().map { .book($0.element, $0.offset) })]
@@ -181,7 +213,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.reloadData()
         collection.collectionViewLayout.invalidateLayout()
         collection.layoutIfNeeded()
-        if let anchor, path(for: anchor) != nil { reveal(anchor) }
+        if keepingPosition { collection.contentOffset = offset }
+        else if let anchor, path(for: anchor) != nil { reveal(anchor) }
         else { scrollToTopOnLayout = true }
         view.setNeedsLayout()
         view.layoutIfNeeded()
@@ -202,7 +235,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
         navigationItem.standardAppearance = photoMode ? Self.photoBarAppearance : nil
         navigationItem.scrollEdgeAppearance = photoMode ? Self.photoBarAppearance : nil
-        menuButton.image = UIImage(systemName: photoMode ? "line.3.horizontal.decrease" : "ellipsis", withConfiguration: Palette.symbol)
+        menuButton.image = UIImage(systemName: photoMode ? "line.3.horizontal.decrease" : "ellipsis")
         updateTitle()
         // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
         let background = photoMode ? UIColor.systemBackground : Palette.paper
@@ -224,6 +257,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         navigationItem.title = isPhotoMode ? library.selectedAlbum?.title ?? "Library" : "Flipbook"
     }
 
+    /// The menu: the album, then the levels (All photos, Months, Years), then Sort by and View options
+    /// for the less often changed settings.
     private func updateMenu() {
         let browse = UIMenu(options: .displayInline, children: [
             UIAction(title: "Photo library", image: UIImage(systemName: "square.grid.3x3"), state: books ? .off : .on) { [weak self] _ in
@@ -233,27 +268,41 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 guard let self else { return }; self.books = true; self.rebuild()
             }
         ])
-        let timescales = UIMenu(title: "Show", options: .displayInline, children: Timescale.allCases.map { level in
-            UIAction(title: level.title, state: !books && scale == level ? .on : .off) { [weak self] _ in
+        // Most detailed first. Years and months are greyed out for albums.
+        let levels = UIMenu(options: .displayInline, children: Timescale.allCases.reversed().map { level in
+            UIAction(title: level.title, image: UIImage(systemName: level.symbol),
+                     attributes: timescalesAvailable || level == .all ? [] : .disabled,
+                     state: !books && scale == level ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 let anchor = self.visibleAnchor()
-                self.books = false
-                self.scale = level
-                self.rebuild(anchor: anchor)
+                if self.books {
+                    self.books = false
+                    self.scale = level
+                    self.rebuild(anchor: anchor)
+                } else {
+                    self.zoom(to: level, anchor: anchor)
+                }
             }
         })
-        var children: [UIMenuElement] = Self.showsPhotoBooks ? [browse] : []
-        // What's shown: the album, and whether screenshots are included. Applies to photo books too.
-        children.append(UIMenu(options: .displayInline, children: [albumMenu(), screenCaptureToggle()].compactMap { $0 }))
-        if !books { children.append(timescales); children.append(motionMenu()) }
-        menuButton.menu = UIMenu(title: "Browse your memories", children: children)
+        var options: [UIMenuElement] = Self.showsPhotoBooks ? [browse] : []
+        // One group under a "Show:" heading, so the two switches sit together without a divider between them.
+        options.append(UIMenu(title: "Show:", options: .displayInline,
+                              children: books ? [screenCaptureToggle()] : [screenCaptureToggle(), motionToggle()]))
+        // Hints at anything being left out, so it's visible without opening the submenu.
+        var hidden: [String] = []
+        if library.excludesScreenCaptures { hidden.append("Screenshots hidden") }
+        if !books && !motionPreviews { hidden.append(hidden.isEmpty ? "Motion previews off" : "motion previews off") }
+        let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: options)
+        let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
+        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
+        menuButton.menu = UIMenu(children: books ? [album, settings] : [album, levels, settings])
     }
 
     /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
     /// flips it, their choice is saved and wins over the system setting.
-    private func motionMenu() -> UIMenu {
-        let toggle = UIAction(title: "Motion previews", subtitle: "Videos and Live Photos play as you scroll",
-                              image: UIImage(systemName: "livephoto"), state: motionPreviews ? .on : .off) { [weak self] _ in
+    private func motionToggle() -> UIAction {
+        UIAction(title: "Motion previews", subtitle: "Videos and Live Photos play as you scroll",
+                 image: UIImage(systemName: "livephoto"), state: motionPreviews ? .on : .off) { [weak self] _ in
             guard let self else { return }
             let choice = !self.motionPreviews
             self.motionPreviewsChoice = choice
@@ -261,7 +310,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             self.updateMenu()
             self.updateMotionPreviews()
         }
-        return UIMenu(options: .displayInline, children: [toggle])
     }
 
     /// Plays videos and Live Photos while any part of them is on screen, and stops them once they've left.
@@ -294,9 +342,22 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     /// Hides screenshots and screen recordings from the grid, photo books and album list.
+    /// Chooses whether the grid, years and months run newest first or oldest first.
+    private func sortMenu() -> UIMenu {
+        let options = [(title: "Newest first", oldest: false), (title: "Oldest first", oldest: true)].map { option in
+            UIAction(title: option.title, state: library.oldestFirst == option.oldest ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                // The library re-reads in the new order; the grid then opens at its top.
+                self.library.setOldestFirst(option.oldest)
+            }
+        }
+        return UIMenu(title: "Sort by", subtitle: library.oldestFirst ? "Oldest first" : "Newest first", children: options)
+    }
+
     private func screenCaptureToggle() -> UIAction {
-        UIAction(title: "Hide screenshots", subtitle: "Includes screen recordings", image: UIImage(systemName: "camera.viewfinder"),
-                 state: library.excludesScreenCaptures ? .on : .off) { [weak self] _ in
+        // Ticked when screenshots show. Off by default: screenshots and screen recordings are hidden.
+        UIAction(title: "Screenshots", subtitle: "Includes screen recordings", image: UIImage(systemName: "camera.viewfinder"),
+                 state: library.excludesScreenCaptures ? .off : .on) { [weak self] _ in
             guard let self else { return }
             self.library.excludeScreenCaptures(!self.library.excludesScreenCaptures)
         }
@@ -332,6 +393,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// Press and hold only engages on videos and Live Photos, so holding a still photo still opens it on release.
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // There's a level to go up to only from all photos or months, for the whole library.
+        if gestureRecognizer === edgeSwipe { return !books && timescalesAvailable && scale != .years && !isZooming }
         guard gestureRecognizer is UILongPressGestureRecognizer else { return true }
         return motionItem(at: gestureRecognizer.location(in: collection)) != nil
     }
@@ -363,8 +426,30 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
+    /// Goes up one level once the swipe has travelled a short way in from the edge, zooming out from the
+    /// photo or card beside the finger, as a pinch in does. One level per swipe.
+    @objc private func edgeSwiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            edgeSwipeHandled = false
+            // The tile in the column nearest the edge, level with the finger.
+            let point = gesture.location(in: collection)
+            let inset: CGFloat = 40
+            let probe = CGPoint(x: gesture.edges == .left ? inset : collection.bounds.width - inset, y: point.y)
+            edgeAnchor = collection.indexPathForItem(at: probe).flatMap { sections[$0.section].items[$0.item].photo?.id } ?? visibleAnchor()
+        case .changed:
+            let travel = abs(gesture.translation(in: view).x)
+            guard !edgeSwipeHandled, travel > 40, let next = Timescale(rawValue: scale.rawValue - 1) else { return }
+            edgeSwipeHandled = true
+            zoom(to: next, anchor: edgeAnchor)
+            if !UIAccessibility.isReduceMotionEnabled { UISelectionFeedbackGenerator().selectionChanged() }
+        default:
+            break
+        }
+    }
+
     @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
-        guard !books else { return }
+        guard !books, timescalesAvailable else { return }
         if gesture.state == .began {
             let point = gesture.location(in: collection)
             if let path = collection.indexPathForItem(at: point) { pinchAnchor = sections[path.section].items[path.item].photo?.id }
@@ -375,11 +460,98 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if gesture.scale > 1.3 { next = Timescale(rawValue: min(scale.rawValue + 1, 2)) }
         else if gesture.scale < 0.75 { next = Timescale(rawValue: max(scale.rawValue - 1, 0)) }
         else { return }
-        guard let next, next != scale else { return }
-        scale = next
-        rebuild(anchor: pinchAnchor)
+        guard let next, next != scale, !isZooming else { return }
+        zoom(to: next, anchor: pinchAnchor)
         gesture.scale = 1
         if !UIAccessibility.isReduceMotionEnabled { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    /// Moves between years, months and all photos by zooming into or out of a card, as in Photos.
+    ///
+    /// Zooming in, the card you're entering grows to fill the screen while the level inside it settles into
+    /// place from the card's size. Zooming out, the whole screen shrinks into the card it belongs to on the
+    /// coarser level. The old level is a snapshot and the new level is the live grid; both move by the same
+    /// mapping between the card and the screen, so they stay lined up throughout. The card is the one holding
+    /// `anchor`: the photo under a pinch, a tapped card's photo, or the first visible photo.
+    /// Reduce Motion swaps levels without the zoom.
+    private func zoom(to level: Timescale, anchor: String?) {
+        guard level != scale else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !isZooming,
+              let snapshot = collection.snapshotView(afterScreenUpdates: false) else {
+            scale = level
+            rebuild(anchor: anchor)
+            return
+        }
+        let zoomingIn = level.rawValue > scale.rawValue
+        let screen = visibleArea()
+        // Zooming in, the card is on the level being left; zooming out, it's on the level arriving.
+        let cardBefore = zoomingIn ? anchor.flatMap(cardFrame(for:)) : nil
+        snapshot.frame = collection.frame
+        view.insertSubview(snapshot, aboveSubview: collection)
+        scale = level
+        rebuild(anchor: anchor)
+        if let anchor { centre(on: anchor) }
+        let cardAfter = zoomingIn ? nil : anchor.flatMap(cardFrame(for:))
+
+        // Without a card to follow, zoom about the middle of the screen.
+        let card = (zoomingIn ? cardBefore : cardAfter) ?? screen.insetBy(dx: screen.width * 0.3, dy: screen.height * 0.3)
+        // The whole screen fits inside the card, so the level visibly folds into it (or opens out of it) whatever
+        // the card's shape: a square month, or a wide full-width year that's nearly as wide as the screen.
+        let fit = min(card.width / screen.width, card.height / screen.height)
+        let intoCard = Self.transform(scale: fit, from: screen, to: card, in: snapshot.frame)
+        let outOfCard = Self.transform(scale: 1 / fit, from: card, to: screen, in: snapshot.frame)
+        let outgoing = zoomingIn ? outOfCard : intoCard
+        collection.transform = zoomingIn ? intoCard : outOfCard
+        collection.alpha = 0
+        isZooming = true
+        // Same timing as opening and closing a photo: in with `Motion.open`, out with `Motion.close`. The
+        // crossfade takes most of that, so the two levels aren't seen overlapping for long.
+        let duration = zoomingIn ? Motion.open : Motion.close
+        UIView.animate(springDuration: duration, bounce: 0) {
+            self.collection.transform = .identity
+            snapshot.transform = outgoing
+        } completion: { _ in
+            snapshot.removeFromSuperview()
+            self.isZooming = false
+        }
+        UIView.animate(withDuration: duration * 0.7, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+            self.collection.alpha = 1
+            snapshot.alpha = 0
+        }
+    }
+
+    /// The part of the screen the grid shows, below the navigation bar, in this view's coordinates.
+    private func visibleArea() -> CGRect {
+        collection.frame.inset(by: UIEdgeInsets(top: collection.adjustedContentInset.top, left: 0,
+                                                bottom: collection.adjustedContentInset.bottom, right: 0))
+    }
+
+    /// Scrolls so the card or photo holding `id` sits in the middle of the screen, as far as the content allows,
+    /// so zooms open from and close into the centre.
+    private func centre(on id: String) {
+        guard let path = path(for: id) else { return }
+        collection.layoutIfNeeded()
+        collection.scrollToItem(at: path, at: .centeredVertically, animated: false)
+        collection.layoutIfNeeded()
+    }
+
+    /// Where the card or tile holding a photo sits on screen, in this view's coordinates. For a year or month
+    /// card it's the bento, not the title underneath.
+    private func cardFrame(for id: String) -> CGRect? {
+        guard let path = path(for: id), let frame = collection.layoutAttributesForItem(at: path)?.frame else { return nil }
+        guard case .period = sections[path.section].items[path.item] else { return collection.convert(frame, to: view) }
+        let bento = CGSize(width: frame.width, height: PeriodCell.mosaicHeight(inCardOfHeight: frame.height, largeTitle: scale == .years))
+        return collection.convert(CGRect(origin: frame.origin, size: bento), to: view)
+    }
+
+    /// A transform for a view occupying `frame` that scales it uniformly by `scale` and moves `source`'s centre
+    /// onto `target`'s. Transforms apply about the view's centre, which the translation accounts for.
+    private static func transform(scale: CGFloat, from source: CGRect, to target: CGRect, in frame: CGRect) -> CGAffineTransform {
+        guard scale.isFinite, scale > 0 else { return .identity }
+        let centre = CGPoint(x: frame.midX, y: frame.midY)
+        let x = target.midX - centre.x + scale * (centre.x - source.midX)
+        let y = target.midY - centre.y + scale * (centre.y - source.midY)
+        return CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: x, ty: y)
     }
 
     private func path(for id: String) -> IndexPath? {
@@ -436,8 +608,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         switch sections[indexPath.section].items[indexPath.item] {
         case .period(let group):
-            scale = scale == .years ? .months : .all
-            rebuild(anchor: group.photos.first?.id)
+            // Zoom into this card, landing on its feature photo.
+            let feature = (collectionView.cellForItem(at: indexPath) as? PeriodCell)?.shownPhotoIDs.first
+            zoom(to: scale == .years ? .months : .all, anchor: feature ?? group.photos.first?.id)
         case .photo(let photo):
             // The tile's thumbnail is already loaded and sharper than PhotoKit's quick first image.
             let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image
@@ -475,6 +648,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
+        if showsYearTitles {
+            let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "year", for: indexPath) as! YearHeader
+            header.title.text = sections[indexPath.section].title
+            return header
+        }
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "header", for: indexPath) as! LibraryHeader
         let first = indexPath.section == 0
         header.heading.isHidden = !books || !first
@@ -495,19 +673,25 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let itemWidth = floor((width - 44 - (columns - 1) * 24) / columns)
             return CGSize(width: itemWidth, height: itemWidth * 1.5 + 52)
         }
-        // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes.
-        let columns: CGFloat = width > 650 ? 3 : 2
-        let itemWidth = floor((width - 32 - (columns - 1) * 12) / columns)
-        return CGSize(width: itemWidth, height: itemWidth * (scale == .years ? 1.3 : 1.12))
+        // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes. Years are one
+        // full-width column of wide cards (two on iPad); months are two columns of square cards (three on iPad).
+        let years = scale == .years
+        let columns: CGFloat = years ? (width > 650 ? 2 : 1) : (width > 650 ? 3 : 2)
+        let itemWidth = floor((width - 2 * PeriodCell.margin - (columns - 1) * PeriodCell.columnSpacing) / columns)
+        return CGSize(width: itemWidth, height: PeriodCell.height(forWidth: itemWidth, aspect: years ? 0.75 : 1, largeTitle: years))
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
-        let side: CGFloat = books ? 22 : 16
-        return .init(top: 0, left: side, bottom: books ? 24 : 12, right: side)
+        let side: CGFloat = books ? 22 : PeriodCell.margin
+        return .init(top: 0, left: side, bottom: books ? 24 : 16, right: side)
     }
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : 12 }
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat { books ? 24 : 12 }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : PeriodCell.rowSpacing }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat { books ? 24 : PeriodCell.columnSpacing }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
+        if showsYearTitles {
+            // The first year sits under the bar; later ones get extra room above, so the break reads clearly.
+            return CGSize(width: collectionView.bounds.width, height: YearHeader.font.lineHeight + (section == 0 ? 12 : 40))
+        }
         let factor = min(traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1.5 : 1, 1.5)
         if !books { return .zero }
         return CGSize(width: collectionView.bounds.width, height: (section == 0 ? (sections[section].title.isEmpty ? 124 : 158) : 60) * factor)
