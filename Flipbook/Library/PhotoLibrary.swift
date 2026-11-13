@@ -154,7 +154,9 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private func reload() {
         generation += 1
         reloadPending = false
-        let progressive = photos.isEmpty
+        // With oldest on top the grid opens at the bottom, on the newest photos, which the fetch reaches last,
+        // so a first batch from the top wouldn't be on screen. That order loads in one go instead.
+        let progressive = photos.isEmpty && !oldestFirst
         let requestGeneration = generation
         let albumID = selectedAlbumID
         let excluding = excludesScreenCaptures
