@@ -67,7 +67,7 @@ enum Tune: String, CaseIterable {
         case .yearGap: 3
         case .textNudge: 2
         case .tilt: 0
-        case .margin: 24
+        case .margin: 20
         case .columnSpacing: 20
         case .rowSpacing: 32
         case .tileCorner: 6

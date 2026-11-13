@@ -37,6 +37,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// The photo the edge swipe zooms out from, and whether this swipe has already gone up a level.
     private var edgeAnchor: String?
     private var edgeSwipeHandled = false
+    /// Decided when an edge swipe begins: whether it goes up a level, or rubber-bands because there's none.
+    /// Fixed for the whole swipe, since going up a level changes what's above partway through.
+    private var edgeSwipeRubberBands = false
     /// The tile being pressed and held, which plays whatever the motion previews setting.
     private var heldPath: IndexPath?
     /// A tap felt when a press and hold starts a video or Live Photo, as in Photos.
@@ -457,12 +460,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// Press and hold only engages on videos and Live Photos, so holding a still photo still opens it on release.
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        // There's a level to go up to only from all photos or months, for the whole library.
-        if gestureRecognizer === edgeSwipe {
-            // Only when there's a level above to go up to.
-            guard let up = Timescale(rawValue: scale.rawValue - 1) else { return false }
-            return !books && isAvailable(up) && !isZooming
-        }
+        // The edge swipe always begins, even with no level above: the screen then rubber-bands instead.
+        if gestureRecognizer === edgeSwipe { return !books && !isZooming }
         guard gestureRecognizer is UILongPressGestureRecognizer else { return true }
         return motionItem(at: gestureRecognizer.location(in: collection)) != nil
     }
@@ -497,6 +496,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Goes up one level once the swipe has travelled a short way in from the edge, zooming out from the
     /// photo or card beside the finger, as a pinch in does. One level per swipe.
     @objc private func edgeSwiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        let up = Timescale(rawValue: scale.rawValue - 1).flatMap { isAvailable($0) ? $0 : nil }
+        // With no level above (Years, or an album that doesn't span enough), the screen follows the finger with
+        // growing resistance and springs back, like pulling past the end of a scroll view.
+        if gesture.state == .began { edgeSwipeRubberBands = up == nil }
+        if edgeSwipeRubberBands { rubberBand(gesture); return }
         switch gesture.state {
         case .began:
             edgeSwipeHandled = false
@@ -507,14 +511,55 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             edgeAnchor = collection.indexPathForItem(at: probe).flatMap { sections[$0.section].items[$0.item].photo?.id } ?? visibleAnchor()
         case .changed:
             let travel = abs(gesture.translation(in: view).x)
-            guard !edgeSwipeHandled, travel > 40, let next = Timescale(rawValue: scale.rawValue - 1) else { return }
+            guard !edgeSwipeHandled, travel > 40, let up else { return }
             edgeSwipeHandled = true
-            zoom(to: next, anchor: edgeAnchor)
+            zoom(to: up, anchor: edgeAnchor)
             if !UIAccessibility.isReduceMotionEnabled { UISelectionFeedbackGenerator().selectionChanged() }
         default:
             break
         }
     }
+
+    /// Pulls the whole screen sideways with the swipe, with the same diminishing pull as a scroll view's
+    /// bounce, showing the black behind it as if there were nothing underneath, then springs it back when the
+    /// finger lifts. While it's pulled aside, its corners round to match the display's.
+    private func rubberBand(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let screen: UIView = navigationController?.view ?? view
+        switch gesture.state {
+        case .began, .changed:
+            let travel = gesture.translation(in: view).x
+            // UIKit's bounce curve, made stiffer: the further the pull, the less the screen moves, never passing
+            // `limit`, a third of the width.
+            let limit = view.bounds.width / 3
+            let stretched = (1 - 1 / (abs(travel) * 0.5 / limit + 1)) * limit
+            // A slight tilt towards where the finger is: pulling low pushes the bottom of the screen further than
+            // the top, and pulling high the reverse. Up to about a degree, growing with the pull.
+            let height = view.bounds.height
+            let offCentre = max(-1, min(1, (gesture.location(in: view).y - height / 2) / (height / 2)))
+            let angle = -offCentre * (stretched / limit) * 1.2 * .pi / 180
+            if gesture.state == .began {
+                screen.layer.cornerRadius = Self.displayCornerRadius
+                screen.layer.cornerCurve = .continuous
+                screen.clipsToBounds = true
+            }
+            let direction: CGFloat = travel < 0 ? -1 : 1
+            screen.transform = CGAffineTransform(translationX: direction * stretched, y: 0).rotated(by: direction * angle)
+        default:
+            UIView.animate(springDuration: Motion.close, bounce: 0.2, initialSpringVelocity: 0, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                screen.transform = .identity
+            } completion: { _ in
+                guard screen.transform == .identity else { return }
+                screen.layer.cornerRadius = 0
+                screen.clipsToBounds = false
+            }
+        }
+    }
+
+    /// Close to the corner radius of current iPhone displays, so the pulled-aside screen's corners line up
+    /// with the hardware. UIKit doesn't publish the exact value, so this is an approximation.
+    private static let displayCornerRadius: CGFloat = 55
 
     @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
         guard !books else { return }

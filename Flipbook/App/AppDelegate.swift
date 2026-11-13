@@ -17,6 +17,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = FlipbookWindow(windowScene: scene)
+        // Shown when the whole screen is pulled aside at the end of the levels, as if nothing lies beneath.
+        window.backgroundColor = .black
         window.tintColor = Palette.ink
         let root = LibraryViewController(library: library)
         let navigation = UINavigationController(rootViewController: root)
