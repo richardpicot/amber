@@ -36,7 +36,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private let backdrop = UIView()
     /// The Back and sound buttons and the download ring. They fade out as soon as a drag starts.
     private let chrome = PassthroughView()
-    /// Finds the grid tile or book photo that the current photo opens from and closes back into.
+    /// Finds the grid tile that the current photo opens from and closes back into.
     private var source: (() -> UIView?)?
     /// A copy of the photo that moves between its tile and the screen while opening or closing.
     private var flight: UIImageView?

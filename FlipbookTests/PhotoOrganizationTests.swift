@@ -22,16 +22,6 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(months.flatMap(\.photos), input)
     }
 
-    func testEveryPhotoAppearsExactlyOnceInChronologicalBooks() {
-        for count in [0, 1, 5, 6, 7, 12, 13, 1001] {
-            let input = (0..<count).map { Photo(id: "\($0)", date: nil, width: 1, height: 1) }
-            let pages = PhotoGrouping.bookPages(input)
-            XCTAssertEqual(pages.flatMap { $0 }.map(\.id), input.reversed().map(\.id))
-            XCTAssertTrue(pages.allSatisfy { (1...6).contains($0.count) })
-            XCTAssertEqual(pages.count, (count + 5) / 6)
-        }
-    }
-
     func testVideoDurationsMatchPhotosFormat() {
         func text(_ seconds: TimeInterval?) -> String? {
             Photo(id: "v", date: nil, width: 1, height: 1, duration: seconds).durationText
@@ -146,23 +136,5 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertFalse(PhotoLibrary.isScreenCapture([]))
         XCTAssertFalse(PhotoLibrary.isScreenCapture([.photoLive, .photoHDR, .photoPanorama]))
         XCTAssertFalse(PhotoLibrary.isScreenCapture([.videoHighFrameRate, .videoTimelapse]))
-    }
-
-    func testCollagesFitSmallPhonesAndIPadsWithoutOverlap() {
-        for size in [CGSize(width: 220, height: 310), CGSize(width: 310, height: 480), CGSize(width: 590, height: 780)] {
-            let area = CGRect(origin: CGPoint(x: 20, y: 58), size: size)
-            for count in 1...6 {
-                for alternate in [false, true] {
-                    let frames = BookPageController.frames(count: count, in: area, alternate: alternate)
-                    XCTAssertEqual(frames.count, count)
-                    for (index, frame) in frames.enumerated() {
-                        XCTAssertTrue(area.insetBy(dx: -0.01, dy: -0.01).contains(frame))
-                        XCTAssertGreaterThan(frame.width, 44)
-                        XCTAssertGreaterThan(frame.height, 44)
-                        for other in frames.dropFirst(index + 1) { XCTAssertFalse(frame.intersects(other)) }
-                    }
-                }
-            }
-        }
     }
 }

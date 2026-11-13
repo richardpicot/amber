@@ -76,12 +76,4 @@ enum PhotoGrouping {
             return PhotoGroup(id: key, title: title, photos: items)
         }
     }
-
-    /// A year reads from January to December. Every photo appears once, with at most six on a page.
-    static func bookPages(_ newestFirst: [Photo]) -> [[Photo]] {
-        let chronological = Array(newestFirst.reversed())
-        return stride(from: 0, to: chronological.count, by: 6).map {
-            Array(chronological[$0..<min($0 + 6, chronological.count)])
-        }
-    }
 }

@@ -41,7 +41,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var selectedAlbum: PhotoAlbum?
     private var selectedAlbumID = UserDefaults.standard.string(forKey: PhotoLibrary.selectedAlbumKey)
     private static let selectedAlbumKey = "selectedAlbumID"
-    /// Leaves screenshots and screen recordings out of the grid, photo books and album list. On until the person
+    /// Leaves screenshots and screen recordings out of the grid and album list. On until the person
     /// chooses to show them; remembered between launches.
     private(set) var excludesScreenCaptures = UserDefaults.standard.object(forKey: PhotoLibrary.excludesScreenCapturesKey) as? Bool ?? true
     private static let excludesScreenCapturesKey = "excludeScreenshots"
@@ -51,21 +51,27 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private static let oldestFirstKey = "oldestFirst"
     /// How many photos to hand over before the rest: comfortably more than a screenful, so the grid can
     /// appear straight away while the remainder of a large library is read in the background.
-    private static let firstBatch = 150
+    static let firstBatch = 150
     /// How many screenshots and screen recordings the last fetch left out, so an empty screen can say why.
     private(set) var hiddenScreenCaptureCount = 0
     private(set) var isLoading = false
+    /// Whether a read of the library has finished since access was granted.
+    private(set) var hasLoaded = false
+    /// Whether the first read may hand over a first screenful before the rest. Set by `start(progressive:)`.
+    private var firstLoadIsProgressive = true
     private let manager = PHCachingImageManager()
     private var assets: [String: PHAsset] = [:]
     private let fetchQueue = DispatchQueue(label: "app.flipbook.photos", qos: .userInitiated)
     /// Live Photo video lookups and file copies, kept off the main thread.
     private let mediaQueue = DispatchQueue(label: "app.flipbook.media", qos: .userInitiated)
     private var generation = 0
-    private var hasLoaded = false
     /// A library change that arrived while a load was running; one more load runs when it finishes.
     private var reloadPending = false
 
     var canBrowse: Bool { authorization == .authorized || authorization == .limited }
+    /// True only once a finished read found nothing to show. Before the first read finishes the library counts
+    /// as loading, not empty, so a launch never flashes the empty screen.
+    var isKnownEmpty: Bool { hasLoaded && !isLoading && photos.isEmpty }
 
     override init() {
         super.init()
@@ -75,6 +81,16 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
+
+    /// Starts the first read of the library, called as the first screen loads so photos are on their way
+    /// before anything is drawn. With `progressive`, the first screenful is handed over before the rest;
+    /// pass `false` when the screen will open somewhere that needs every photo, such as Years, Months or a
+    /// position deep in the library. Does nothing without access, or once a read has started.
+    func start(progressive: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        firstLoadIsProgressive = progressive
+        if canBrowse && !hasLoaded && !isLoading { reload() }
+    }
 
     func requestAccess() {
         // PhotoKit has no read-only access level. Read-only is enforced by this app's API and UI.
@@ -88,7 +104,8 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         let previous = authorization
         authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if canBrowse {
-            if previous != authorization || !hasLoaded { reload() }
+            // Becoming active at launch finds the first read already running, so it isn't restarted.
+            if previous != authorization || (!hasLoaded && !isLoading) { reload() }
         } else {
             generation += 1
             photos = []
@@ -156,7 +173,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         reloadPending = false
         // With oldest on top the grid opens at the bottom, on the newest photos, which the fetch reaches last,
         // so a first batch from the top wouldn't be on screen. That order loads in one go instead.
-        let progressive = photos.isEmpty && !oldestFirst
+        let progressive = photos.isEmpty && !oldestFirst && firstLoadIsProgressive
         let requestGeneration = generation
         let albumID = selectedAlbumID
         let excluding = excludesScreenCaptures
@@ -278,7 +295,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 let pixelsBack = image.map { "\(Int($0.size.width * $0.scale))×\(Int($0.size.height * $0.scale))" } ?? "none"
                 mediaLog.debug("viewer image \(final ? "final" : "degraded", privacy: .public) \(pixelsBack, privacy: .public) of \(Int(pixels.width))×\(Int(pixels.height)) asked, after \(Self.ms(since: started)) ms, inCloud=\(info?[PHImageResultIsInCloudKey] as? Bool ?? false), error=\(String(describing: info?[PHImageErrorKey]), privacy: .public)")
             }
-            DispatchQueue.main.async { completion(image, final, failed) }
+            // A thumbnail PhotoKit already has can arrive straight away, on the main thread, before this call
+            // returns. Handing it over then, rather than a moment later, means the tile is drawn with its photo
+            // instead of empty for a frame.
+            if Thread.isMainThread { completion(image, final, failed) }
+            else { DispatchQueue.main.async { completion(image, final, failed) } }
         }
     }
 
@@ -383,10 +404,19 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         if request != PHInvalidImageRequestID { manager.cancelImageRequest(request) }
     }
 
-    func preheat(_ photos: [Photo], size: CGSize, stop: Bool = false) {
-        let assets = photos.compactMap { self.assets[$0.id] }
-        if stop { manager.stopCachingImages(for: assets, targetSize: size, contentMode: .aspectFill, options: nil) }
-        else { manager.startCachingImages(for: assets, targetSize: size, contentMode: .aspectFill, options: nil) }
+    /// Prepares grid thumbnails ahead of their tiles appearing, or with `stop`, stops preparing them. Each is
+    /// prepared at the tile's own pixel size, with the same content mode and options as `image(for:size:)`,
+    /// since the caching image manager only hands back a prepared image when all three match the request.
+    func preheat(_ thumbnails: [(photo: Photo, size: CGSize)], stop: Bool = false) {
+        // One call per size: masonry tiles share a width, and many share a height too.
+        let bySize = Dictionary(grouping: thumbnails.compactMap { item in
+            assets[item.photo.id].map { (asset: $0, size: Self.clamped(item.size)) }
+        }, by: { "\($0.size.width)x\($0.size.height)" })
+        for group in bySize.values {
+            let assets = group.map(\.asset), size = group[0].size
+            if stop { manager.stopCachingImages(for: assets, targetSize: size, contentMode: .aspectFill, options: Self.imageOptions()) }
+            else { manager.startCachingImages(for: assets, targetSize: size, contentMode: .aspectFill, options: Self.imageOptions()) }
+        }
     }
 
     func stopCaching() { manager.stopCachingImagesForAllAssets() }

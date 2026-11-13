@@ -5,9 +5,9 @@ final class BrowsingTests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        // Start from the whole library, whatever album an earlier run selected. A launch argument
-        // overrides the saved UserDefaults value for this launch, and the app then clears it.
-        app.launchArguments += ["-selectedAlbumID", ""]
+        // Start from the whole library at All photos, whatever album, level or position an earlier run left.
+        // A launch argument overrides the saved UserDefaults value for this launch only.
+        app.launchArguments += ["-selectedAlbumID", "", "-savedPlace", ""]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fullAccess = springboard.buttons["Allow Full Access"]
@@ -47,38 +47,6 @@ final class BrowsingTests: XCTestCase {
         XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
         visibleCell(app, prefix: "period-").tap()
         XCTAssertTrue(visibleCell(app, prefix: "photo-").exists)
-        app.buttons["viewOptions"].tap()
-        XCTAssertFalse(app.buttons["Photo books"].exists, "Photo books are hidden from the menu for now.")
-    }
-
-    /// Matches `LibraryViewController.showsPhotoBooks`, which UI tests can't read because they run the app separately.
-    private let photoBooksInMenu = false
-
-    func testBookPages() throws {
-        try XCTSkipUnless(photoBooksInMenu, "Photo books are hidden from the menu for now.")
-        let app = launch()
-        app.buttons["viewOptions"].tap()
-        app.buttons["Photo books"].tap()
-        XCTAssertTrue(app.cells["book-0"].waitForExistence(timeout: 3))
-        screenshot("Bookshelf", app: app)
-        app.cells["book-0"].tap()
-        XCTAssertTrue(app.buttons["openBook"].waitForExistence(timeout: 5))
-        app.buttons["openBook"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["collagePhoto-0"].waitForExistence(timeout: 5))
-        screenshot("Open book", app: app)
-        app.descendants(matching: .any)["collagePhoto-0"].tap()
-        XCTAssertTrue(app.buttons["closePhoto"].waitForExistence(timeout: 5))
-        app.buttons["closePhoto"].tap()
-        XCTAssertTrue(app.buttons["nextPage"].waitForExistence(timeout: 5))
-        if app.buttons["nextPage"].isEnabled {
-            app.buttons["nextPage"].tap()
-            expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["previousPage"])
-            waitForExpectations(timeout: 5)
-            XCTAssertTrue(app.staticTexts["bookPageCount"].label.hasPrefix("2 of"))
-            app.buttons["previousPage"].tap()
-            expectation(for: NSPredicate(format: "label BEGINSWITH '1 of'"), evaluatedWith: app.staticTexts["bookPageCount"])
-            waitForExpectations(timeout: 5)
-        }
     }
 
     func testSwipeDownDismissal() {

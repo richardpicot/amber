@@ -72,18 +72,32 @@ final class PhotoImageView: UIView {
         let reportProgress: ((Double) -> Void)? = progress.map { report in
             { [weak self] value in if self?.token == token { report(value) } }
         }
+        // Whether PhotoKit is answering straight away, from what it already has, while this call is still running.
+        var answeringAtOnce = true
         request = library.image(for: photo, size: size, fullSize: fullSize, progress: reportProgress) { [weak self] image, final, failed in
             guard let self, self.token == token else { return }
             if final { progress?(nil) }
             // PhotoKit's quick first image can be smaller than what's already showing (a placeholder, or the
             // previous size before a zoom), so a degraded image never replaces a sharper one.
             if let image, final || self.imageView.image.map({ Self.pixelCount(image) > Self.pixelCount($0) }) ?? true {
-                self.imageView.image = image
+                // A grid photo that arrives after its tile is on screen fades in over the placeholder, rather
+                // than popping. One that was ready straight away just shows, so scrolling stays crisp.
+                if !fullSize && !answeringAtOnce && self.imageView.image == nil {
+                    UIView.transition(with: self.imageView, duration: Self.fadeIn, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                        self.imageView.image = image
+                    }
+                } else {
+                    self.imageView.image = image
+                }
             }
             // The spinner covers only an empty frame. Once anything shows, the viewer's progress ring
             // reports an iCloud download instead, so there's never more than one indicator.
             if image != nil || final { self.spinner.stopAnimating() }
             self.retry.isHidden = !(failed && self.imageView.image == nil)
         }
+        answeringAtOnce = false
     }
+
+    /// How long a late-arriving grid photo takes to fade in.
+    private static let fadeIn: TimeInterval = 0.15
 }
