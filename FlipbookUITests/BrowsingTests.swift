@@ -31,7 +31,11 @@ final class BrowsingTests: XCTestCase {
         app.swipeLeft()
         expectation(for: NSPredicate(format: "value BEGINSWITH %@", "2 of"), evaluatedWith: photo)
         waitForExpectations(timeout: 3)
-        app.buttons["closePhoto"].tap()
+        // A playing video hides the toolbar after 3 seconds; a tap on the photo brings it back.
+        let close = app.buttons["closePhoto"]
+        if !close.exists { photo.tap() }
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        close.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Share"].exists)
         XCTAssertFalse(app.buttons["Delete"].exists)

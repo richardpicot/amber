@@ -548,7 +548,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// Pulls the whole screen sideways with the swipe, with the same diminishing pull as a scroll view's
     /// bounce, showing the black behind it as if there were nothing underneath, then springs it back when the
-    /// finger lifts. While it's pulled aside, its corners round to match the display's.
+    /// finger lifts. While it's pulled aside, its corners round to match the display's. In dark mode, where the
+    /// screen and the black behind it would merge, a faint ring marks its edge.
     private func rubberBand(_ gesture: UIScreenEdgePanGestureRecognizer) {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         let screen: UIView = navigationController?.view ?? view
@@ -569,11 +570,18 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 screen.layer.cornerCurve = .continuous
                 screen.clipsToBounds = true
                 landingHaptic?.cancel()
+                // A pull that catches the screen on its way back shows its own ring, not the last one fading out.
+                screen.layer.removeAnimation(forKey: "pullRingFade")
                 // Readies the haptic engine, so the landing tap isn't late.
                 landingFeedback.prepare()
             }
             let direction: CGFloat = travel < 0 ? -1 : 1
             screen.transform = CGAffineTransform(translationX: direction * stretched, y: 0).rotated(by: direction * angle)
+            if traitCollection.userInterfaceStyle == .dark {
+                // Fades in over the first few points, so it doesn't flash along the top and bottom of the display.
+                screen.layer.borderWidth = Self.pullRingWidth
+                screen.layer.borderColor = pullRingColour(strength: min(1, stretched / 16))
+            }
         default:
             let bounce: CGFloat = 0.2
             // The tap lands when the screen first reaches the edge on its way back, before the small overshoot.
@@ -584,15 +592,30 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.firstArrival(duration: Motion.close, bounce: bounce),
                                               execute: haptic)
             }
+            if screen.layer.borderWidth > 0 {
+                // Gone by the time the screen meets the edge, so it never rests along the display's edges.
+                let fade = CABasicAnimation(keyPath: "borderColor")
+                fade.fromValue = screen.layer.borderColor
+                fade.duration = Self.firstArrival(duration: Motion.close, bounce: bounce)
+                screen.layer.borderColor = pullRingColour(strength: 0)
+                screen.layer.add(fade, forKey: "pullRingFade")
+            }
             UIView.animate(springDuration: Motion.close, bounce: bounce, initialSpringVelocity: 0, delay: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState]) {
                 screen.transform = .identity
             } completion: { _ in
                 guard screen.transform == .identity else { return }
                 screen.layer.cornerRadius = 0
+                screen.layer.borderWidth = 0
                 screen.clipsToBounds = false
             }
         }
+    }
+
+    /// The ring around the pulled-aside screen in dark mode: the same tertiary background grey as the cards' ring.
+    private static let pullRingWidth: CGFloat = 1
+    private func pullRingColour(strength: CGFloat) -> CGColor {
+        UIColor.tertiarySystemBackground.resolvedColor(with: traitCollection).withAlphaComponent(strength).cgColor
     }
 
     /// How long a spring released from rest takes to first reach its target. A UIKit spring of `duration` and

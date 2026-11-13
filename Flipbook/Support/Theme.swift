@@ -18,9 +18,33 @@ enum Palette {
     /// Behind a photo still loading: a faint fill, so a tile arriving late fades in rather than flashing grey.
     static let placeholder = UIColor.tertiarySystemFill
 
-    static func serif(_ size: CGFloat) -> UIFont {
-        let descriptor = UIFont.systemFont(ofSize: size, weight: .regular).fontDescriptor.withDesign(.serif)!
-        return UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont(descriptor: descriptor, size: size), maximumPointSize: size * 1.45)
+}
+
+/// The app's typeface: SF Rounded, the rounded design of the system font. Every font comes from here.
+enum Typeface {
+    /// SF Rounded at a fixed size, for places that don't follow Dynamic Type, such as the navigation bar title,
+    /// which the system already keeps a fixed size.
+    static func rounded(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        let system = UIFont.systemFont(ofSize: size, weight: weight)
+        guard let descriptor = system.fontDescriptor.withDesign(.rounded) else { return system }
+        // A size of 0 keeps the size already in the descriptor.
+        return UIFont(descriptor: descriptor, size: 0)
+    }
+
+    /// SF Rounded that grows and shrinks with the reader's text size. `size` is the size at the default text
+    /// size; `style` sets how it scales, and `maximum` caps it so large titles don't swamp the layout.
+    static func rounded(_ size: CGFloat, weight: UIFont.Weight, scalingLike style: UIFont.TextStyle, maximum: CGFloat? = nil) -> UIFont {
+        let metrics = UIFontMetrics(forTextStyle: style)
+        let font = rounded(size, weight: weight)
+        if let maximum { return metrics.scaledFont(for: font, maximumPointSize: maximum) }
+        return metrics.scaledFont(for: font)
+    }
+
+    /// SF Rounded at a text style's default size and weight, scaling as that style does.
+    static func rounded(_ style: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIFont {
+        let size = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style,
+                                                            compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
+        return rounded(size, weight: weight, scalingLike: style)
     }
 }
 

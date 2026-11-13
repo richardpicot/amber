@@ -65,6 +65,8 @@ final class MotionPreviewView: UIView {
     var isFullScreen = false
     /// Download progress from iCloud, from 0 to 1, and `nil` once there's nothing left to download.
     var onProgress: ((Double?) -> Void)?
+    /// Called once each time playback starts showing: when the first frame is ready, after any download.
+    var onStarted: (() -> Void)?
     /// Loops until stopped. Off, it plays once and fades back to the still underneath, as a Live Photo
     /// does when you arrive on it in Photos.
     var loops = true
@@ -145,7 +147,11 @@ final class MotionPreviewView: UIView {
         playerLayer.player = player
         readiness = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
             guard layer.isReadyForDisplay else { return }
-            DispatchQueue.main.async { if self?.token == token { self?.fadeIn() } }
+            DispatchQueue.main.async {
+                guard let self, self.token == token, self.alpha == 0 else { return }
+                self.fadeIn()
+                self.onStarted?()
+            }
         }
         player.play()
     }

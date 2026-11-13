@@ -26,7 +26,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = Palette.paper
         appearance.shadowColor = .clear
-        appearance.titleTextAttributes = [.foregroundColor: Palette.ink, .font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        appearance.titleTextAttributes = [.foregroundColor: Palette.ink, .font: Typeface.rounded(17, weight: .semibold)]
         navigation.navigationBar.standardAppearance = appearance
         navigation.navigationBar.scrollEdgeAppearance = appearance
         window.rootViewController = navigation

@@ -126,15 +126,40 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         if !hasOpened { hasOpened = true; open() }
     }
 
-    /// Shows or hides the toolbar and status bar. The download ring stays, so loading is always visible.
+    /// Shows or hides the toolbar and status bar. Showing them over a playing video starts the countdown to
+    /// hide them again, as in Photos.
     private func toggleControls() {
-        controlsHidden.toggle()
+        setControls(hidden: !controlsHidden)
+        if !controlsHidden && currentPage?.isPlayingVideo == true { scheduleAutoHide() }
+    }
+
+    /// The download ring stays either way, so loading is always visible.
+    private func setControls(hidden: Bool) {
+        autoHide?.cancel()
+        guard hidden != controlsHidden else { return }
+        controlsHidden = hidden
         toolbar.accessibilityElementsHidden = controlsHidden
         UIView.animate(withDuration: Motion.fade) {
             self.toolbar.alpha = self.controlsHidden ? 0 : 1
             self.setNeedsStatusBarAppearanceUpdate()
         }
     }
+
+    /// Hides the toolbar after a video has played for a few seconds, so it doesn't sit over the picture.
+    /// Cancelled by tapping, changing the sound, moving to another photo or closing. Left alone under
+    /// VoiceOver, where hidden buttons would be hard to find again.
+    private func scheduleAutoHide() {
+        autoHide?.cancel()
+        guard !controlsHidden, !UIAccessibility.isVoiceOverRunning else { return }
+        let hide = DispatchWorkItem { [weak self] in
+            guard let self, !self.isClosing, self.currentPhoto.isVideo else { return }
+            self.setControls(hidden: true)
+        }
+        autoHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoHideDelay, execute: hide)
+    }
+    private var autoHide: DispatchWorkItem?
+    private static let autoHideDelay: TimeInterval = 3
 
     // MARK: Opening, dragging and closing
 
@@ -289,6 +314,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         VideoSound.isOn.toggle()
         currentPage?.setMuted(!VideoSound.isOn)
         updateSound()
+        // Using the toolbar restarts its countdown rather than hiding it from under the finger.
+        if currentPage?.isPlayingVideo == true { scheduleAutoHide() }
     }
 
     private func updateSound() {
@@ -303,6 +330,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         if index == currentIndex { page.placeholder = placeholder; placeholder = nil }
         page.onNext = { [weak self] in self?.step(1) ?? false }
         page.onTap = { [weak self] in self?.toggleControls() }
+        page.onVideoStarted = { [weak self, weak page] in
+            guard let self, let page, page === self.currentPage else { return }
+            self.scheduleAutoHide()
+        }
         page.onPrevious = { [weak self] in self?.step(-1) ?? false }
         page.onDownloadProgress = { [weak self, weak page] progress in
             // Pages either side can be loading too; only the one on screen drives the ring.
@@ -324,6 +355,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     }
 
     private func photoChanged() {
+        autoHide?.cancel()
         updateSound()
         downloadProgress.show(currentPage?.downloadProgress)
         preheatNeighbours()
@@ -384,6 +416,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     var onNext: (() -> Bool)?
     /// A single tap on the photo, which shows or hides the viewer's controls.
     var onTap: (() -> Void)?
+    /// A video on this page has started playing on screen.
+    var onVideoStarted: (() -> Void)?
     var onPrevious: (() -> Bool)?
     var zoomScale: CGFloat { scroll.zoomScale }
 
@@ -423,6 +457,7 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
             video.loops = photo.isVideo
             video.isFullScreen = true
             video.onProgress = { [weak self] progress in self?.motionProgress = progress }
+            if photo.isVideo { video.onStarted = { [weak self] in self?.onVideoStarted?() } }
             // Inside the zoomable photo, so the video zooms with it.
             photoView.addSubview(video)
             video.pin(to: photoView)
@@ -484,6 +519,9 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         super.viewDidDisappear(animated)
         video?.stop()
     }
+
+    /// Whether a video on this page is playing on screen.
+    var isPlayingVideo: Bool { photo.isVideo && video?.isPlaying == true && video?.alpha ?? 0 > 0 }
 
     /// The image on screen, for the viewer's closing animation.
     var displayedImage: UIImage? { photoView.imageView.image }

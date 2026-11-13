@@ -270,7 +270,7 @@ final class PeriodCell: PressableCell {
     private(set) var shownPhotoIDs: [String] = []
     /// The name under the card.
     private let title = label(font: PeriodCell.titleFont, color: .label)
-    private static let titleFont = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 26)
+    private static let titleFont = Typeface.rounded(17, weight: .semibold, scalingLike: .headline, maximum: 26)
     /// Years use the same large bold title as the year breaks in Months.
     private var largeTitle = false
     private static func font(large: Bool) -> UIFont { large ? YearHeader.font : titleFont }
@@ -450,7 +450,7 @@ final class PeriodCell: PressableCell {
 /// In Months, a large year title that breaks the grid where one year ends and the next begins.
 final class YearHeader: UICollectionReusableView {
     let title = label(font: YearHeader.font, color: .label)
-    static let font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 30, weight: .bold), maximumPointSize: 44)
+    static let font = Typeface.rounded(30, weight: .bold, scalingLike: .title1, maximum: 44)
 
     override init(frame: CGRect) {
         super.init(frame: frame)

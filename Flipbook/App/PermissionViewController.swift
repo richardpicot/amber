@@ -4,10 +4,10 @@ import UIKit
 
 final class PermissionViewController: UIViewController {
     private let library: PhotoLibrary
-    private let heading = label(font: Palette.serif(38))
-    private let explanation = label(font: .preferredFont(forTextStyle: .body), color: Palette.secondary)
+    private let heading = label(font: Typeface.rounded(34, weight: .bold, scalingLike: .largeTitle, maximum: 48))
+    private let explanation = label(font: Typeface.rounded(.body), color: Palette.secondary)
     private let action = UIButton(type: .system)
-    private let footnote = label(font: .preferredFont(forTextStyle: .footnote), color: Palette.secondary)
+    private let footnote = label(font: Typeface.rounded(.footnote), color: Palette.secondary)
     private var requested = false
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
@@ -29,6 +29,11 @@ final class PermissionViewController: UIViewController {
         configuration.baseBackgroundColor = Palette.ink
         configuration.baseForegroundColor = Palette.paper
         configuration.cornerStyle = .capsule
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = Typeface.rounded(.headline, weight: .semibold)
+            return attributes
+        }
         configuration.contentInsets = .init(top: 18, leading: 28, bottom: 18, trailing: 28)
         action.configuration = configuration
         action.accessibilityIdentifier = "permissionAction"
