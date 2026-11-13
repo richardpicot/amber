@@ -30,6 +30,9 @@ final class MasonryLayout: UICollectionViewLayout {
     /// without a collection view. Frames come out in placement order, and their `minY` never decreases.
     static func frames(ratios: [CGFloat], width: CGFloat, columns: Int, spacing: CGFloat) -> [CGRect] {
         guard columns > 0, width > 0 else { return [] }
+        // A few photos would leave the columns lopsided, with a gap under the shorter one, so they get a
+        // composed layout instead.
+        if ratios.count <= 3 { return smallFrames(ratios: ratios, width: width, spacing: spacing) }
         let columnWidth = (width - spacing * CGFloat(columns + 1)) / CGFloat(columns)
         var bottoms = Array(repeating: spacing, count: columns)
         return ratios.map { ratio in
@@ -39,6 +42,38 @@ final class MasonryLayout: UICollectionViewLayout {
             let frame = CGRect(x: spacing + CGFloat(column) * (columnWidth + spacing), y: bottoms[column], width: columnWidth, height: height)
             bottoms[column] = frame.maxY + spacing
             return frame
+        }
+    }
+
+    /// One to three photos, laid out to fill the width: one photo on its own; two side by side, the same
+    /// size; three as one wide photo over a matching pair. Photos are cropped to fit their tiles.
+    static func smallFrames(ratios: [CGFloat], width: CGFloat, spacing: CGFloat) -> [CGRect] {
+        let inner = width - spacing * 2
+        switch ratios.count {
+        case 0:
+            return []
+        case 1:
+            return [CGRect(x: spacing, y: spacing, width: inner, height: (inner * ratios[0]).rounded())]
+        case 2:
+            return row(ratios, y: spacing, width: inner, spacing: spacing)
+        default:
+            // The first photo across the top, kept no taller than it is wide so the pair below stays in view.
+            let top = CGRect(x: spacing, y: spacing, width: inner, height: (inner * min(ratios[0], 1)).rounded())
+            return [top] + row(Array(ratios[1...2]), y: top.maxY + spacing, width: inner, spacing: spacing)
+        }
+    }
+
+    /// Photos side by side in equal-width tiles of one shared height, filling `width`. The height follows
+    /// the photos' average shape, so a pair of portraits stays tall and a pair of landscapes stays wide.
+    private static func row(_ ratios: [CGFloat], y: CGFloat, width: CGFloat, spacing: CGFloat) -> [CGRect] {
+        let count = CGFloat(ratios.count)
+        let tileWidth = ((width - spacing * (count - 1)) / count).rounded(.down)
+        let height = (tileWidth * ratios.reduce(0, +) / count).rounded()
+        return ratios.indices.map { index in
+            let x = spacing + CGFloat(index) * (tileWidth + spacing)
+            // The last tile takes up any rounding, so the row always reaches the margin.
+            let isLast = index == ratios.count - 1
+            return CGRect(x: x, y: y, width: isLast ? spacing + width - x : tileWidth, height: height)
         }
     }
 

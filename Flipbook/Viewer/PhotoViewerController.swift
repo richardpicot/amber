@@ -18,6 +18,11 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     var onPhotoChanged: ((String) -> Void)?
     var currentPhoto: Photo { photos[currentIndex] }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    /// Tapping the photo hides the toolbar and status bar for an uncluttered view, and tapping again brings
+    /// them back, as in Photos.
+    private var controlsHidden = false
+    override var prefersStatusBarHidden: Bool { controlsHidden }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
     private var currentPage: PhotoDetailPage? { pager.viewControllers?.first as? PhotoDetailPage }
     /// Runs once the viewer has gone, such as to restart the grid's motion previews.
     var onClose: (() -> Void)?
@@ -119,6 +124,16 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         super.viewDidAppear(animated)
         updateSound()
         if !hasOpened { hasOpened = true; open() }
+    }
+
+    /// Shows or hides the toolbar and status bar. The download ring stays, so loading is always visible.
+    private func toggleControls() {
+        controlsHidden.toggle()
+        toolbar.accessibilityElementsHidden = controlsHidden
+        UIView.animate(withDuration: Motion.fade) {
+            self.toolbar.alpha = self.controlsHidden ? 0 : 1
+            self.setNeedsStatusBarAppearanceUpdate()
+        }
     }
 
     // MARK: Opening, dragging and closing
@@ -287,6 +302,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let page = PhotoDetailPage(photo: photos[index], index: index, count: photos.count, library: library)
         if index == currentIndex { page.placeholder = placeholder; placeholder = nil }
         page.onNext = { [weak self] in self?.step(1) ?? false }
+        page.onTap = { [weak self] in self?.toggleControls() }
         page.onPrevious = { [weak self] in self?.step(-1) ?? false }
         page.onDownloadProgress = { [weak self, weak page] progress in
             // Pages either side can be loading too; only the one on screen drives the ring.
@@ -366,6 +382,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     var downloadProgress: Double? { [imageProgress, motionProgress].compactMap { $0 }.min() }
     private func reportProgress() { onDownloadProgress?(downloadProgress) }
     var onNext: (() -> Bool)?
+    /// A single tap on the photo, which shows or hides the viewer's controls.
+    var onTap: (() -> Void)?
     var onPrevious: (() -> Bool)?
     var zoomScale: CGFloat { scroll.zoomScale }
 
@@ -413,6 +431,10 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
         doubleTap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(doubleTap)
+        // Waits to rule out a double tap, so zooming in doesn't also flash the controls.
+        let singleTap = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
+        singleTap.require(toFail: doubleTap)
+        scroll.addGestureRecognizer(singleTap)
         if photo.isLive {
             // As in Photos: press and hold a Live Photo to play its motion again.
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
@@ -503,6 +525,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         video.stop()
         video.play(photo, library: library)
     }
+
+    @objc private func singleTapped() { onTap?() }
 
     @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
         if scroll.zoomScale > 1.01 { scroll.setZoomScale(1, animated: !UIAccessibility.isReduceMotionEnabled) }

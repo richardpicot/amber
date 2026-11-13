@@ -47,7 +47,7 @@ final class PhotoOrganizationTests: XCTestCase {
         // Widths for a small iPhone, a large iPhone and an iPad (which gets three columns).
         for width: CGFloat in [320, 402, 834] {
             let columns = MasonryLayout.columns(for: width)
-            for count in [0, 1, 2, 7, 60] {
+            for count in [0, 4, 7, 60] {
                 // A repeating mix of landscape, square and portrait tiles.
                 let ratios = (0..<count).map { [0.66, 1, 1.33, 1.6, 0.75][$0 % 5] as CGFloat }
                 let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: columns, spacing: 8)
@@ -63,6 +63,29 @@ final class PhotoOrganizationTests: XCTestCase {
                 XCTAssertEqual(Set(frames.map(\.minX)).count, min(count, columns), "Tiles line up in \(columns) columns.")
             }
         }
+    }
+
+    func testOneToThreePhotosFillTheWidth() {
+        for width: CGFloat in [320, 402, 834] {
+            for ratios: [CGFloat] in [[0.75], [1.33], [0.75, 1.33], [1.6, 0.66], [0.75, 1, 1.33], [1.6, 0.66, 1.2]] {
+                let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: MasonryLayout.columns(for: width), spacing: 8)
+                XCTAssertEqual(frames.count, ratios.count)
+                for (index, frame) in frames.enumerated() {
+                    XCTAssertGreaterThanOrEqual(frame.minX, 8)
+                    XCTAssertLessThanOrEqual(frame.maxX, width - 8 + 0.01)
+                    for other in frames.dropFirst(index + 1) { XCTAssertFalse(frame.intersects(other)) }
+                }
+                // Every row reaches both margins, so there's no ragged gap.
+                for row in Dictionary(grouping: frames, by: \.minY).values {
+                    XCTAssertEqual(row.map(\.minX).min(), 8)
+                    XCTAssertEqual(row.map(\.maxX).max()!, width - 8, accuracy: 0.5)
+                    XCTAssertEqual(Set(row.map(\.height)).count, 1, "Photos in a row share a height.")
+                    XCTAssertLessThanOrEqual(row.map(\.width).max()! - row.map(\.width).min()!, 1, "Photos in a row are the same width.")
+                }
+            }
+        }
+        let pair = MasonryLayout.frames(ratios: [0.75, 1.33], width: 402, columns: 2, spacing: 8)
+        XCTAssertEqual(pair[0].width, pair[1].width, accuracy: 1, "Two photos split the width evenly, whatever their shapes.")
     }
 
     func testMasonryFillsTheShortestColumnInOrder() {
