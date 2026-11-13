@@ -185,9 +185,13 @@ final class PeriodCell: PressableCell {
     private var largeTitle = false
     private static func font(large: Bool) -> UIFont { large ? YearHeader.font : titleFont }
     private static let textGap: CGFloat = 8
-    private static var gap: CGFloat { Tune.bentoGap.value }
+    /// The gap between photos: a touch wider on the larger year cards, so the photos read as separate.
+    private var gap: CGFloat { largeTitle ? Tune.yearGap.value : Tune.bentoGap.value }
     /// Concentric corners: the inner radius is the card's minus the border, so the two curves run parallel.
-    private static var border: CGFloat { Tune.cardBorder.value }
+    static var border: CGFloat { Tune.cardBorder.value }
+    /// Where titles start: the photos' edge inside the border, plus a small optical nudge. A letter's side
+    /// bearing and the photos' rounded corners make text set exactly on the edge look a touch too far left.
+    static var textInset: CGFloat { border + Tune.textNudge.value }
     private static var outerRadius: CGFloat { Tune.cardCorner.value }
     private static var innerRadius: CGFloat { max(0, outerRadius - border) }
     /// Small tilts so the grid looks like prints laid on a table, as fractions of the largest (`Tune.tilt`,
@@ -286,10 +290,11 @@ final class PeriodCell: PressableCell {
         shadow.center = card.center
         // Giving the shadow its exact shape saves Core Animation working it out from the pixels every frame.
         shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: Self.outerRadius).cgPath
-        for (tile, frame) in zip(tiles, BentoLayout.frames(for: template, in: mosaic.bounds.size, gap: Self.gap)) {
+        for (tile, frame) in zip(tiles, BentoLayout.frames(for: template, in: mosaic.bounds.size, gap: gap)) {
             tile.frame = frame
         }
-        title.frame = CGRect(x: 2, y: height + Self.textGap, width: width - 4, height: title.font.lineHeight)
+        // Lined up with the photos' edge inside the border, not the card's outer edge.
+        title.frame = CGRect(x: Self.textInset, y: height + Self.textGap, width: width - Self.textInset - Self.border, height: title.font.lineHeight)
     }
 
     override func prepareForReuse() {
@@ -432,10 +437,10 @@ final class PeriodCell: PressableCell {
 /// In Months, a large year title that breaks the grid where one year ends and the next begins.
 final class YearHeader: UICollectionReusableView {
     let title = label(font: YearHeader.font, color: .label)
-    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + 2)
+    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + PeriodCell.textInset)
 
-    /// Keeps the title lined up with the card titles when the margin is tuned.
-    func applyTuning() { leading.constant = PeriodCell.margin + 2 }
+    /// Keeps the title lined up with the photos' edge inside the cards when the margin or border is tuned.
+    func applyTuning() { leading.constant = PeriodCell.margin + PeriodCell.textInset }
     static let font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 30, weight: .bold), maximumPointSize: 44)
 
     override init(frame: CGRect) {
@@ -445,7 +450,7 @@ final class YearHeader: UICollectionReusableView {
         addSubview(title)
         title.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            // Lines up with the card titles below.
+            // Lines up with the photos inside the cards below, not the cards' outer edge.
             leading,
             title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
             title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)

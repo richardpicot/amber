@@ -4,7 +4,7 @@ import UIKit
 /// can change them from the tuning panel (shake the phone to show or hide it). Changes last until the app quits.
 enum Tune: String, CaseIterable {
     // Card: the year and month cards.
-    case cardCorner, cardBorder, bentoGap, tilt, margin, columnSpacing, rowSpacing, tileCorner
+    case cardCorner, cardBorder, bentoGap, yearGap, textNudge, tilt, margin, columnSpacing, rowSpacing, tileCorner
     // Colour cards only: shown in the Card tab when the Colour style is on.
     case photoInset, photoArea, textInset, photoShadowOpacity, photoShadowBlur, photoShadowOffset
     // Shadow: under the cards and the photo tiles.
@@ -16,7 +16,7 @@ enum Tune: String, CaseIterable {
 
     var group: Group {
         switch self {
-        case .cardCorner, .cardBorder, .bentoGap, .tilt, .margin, .columnSpacing, .rowSpacing, .tileCorner,
+        case .cardCorner, .cardBorder, .bentoGap, .yearGap, .textNudge, .tilt, .margin, .columnSpacing, .rowSpacing, .tileCorner,
              .photoInset, .photoArea, .textInset, .photoShadowOpacity, .photoShadowBlur, .photoShadowOffset: .card
         case .shadowOpacity, .shadowBlur, .shadowOffset: .shadow
         case .openDuration, .closeDuration, .pressScale: .motion
@@ -35,7 +35,9 @@ enum Tune: String, CaseIterable {
         switch self {
         case .cardCorner: "Corner"
         case .cardBorder: "Border"
-        case .bentoGap: "Photo gap"
+        case .bentoGap: "Month gap"
+        case .yearGap: "Year gap"
+        case .textNudge: "Text nudge"
         case .tilt: "Tilt"
         case .margin: "Margin"
         case .columnSpacing: "Column gap"
@@ -62,6 +64,8 @@ enum Tune: String, CaseIterable {
         case .cardCorner: 26
         case .cardBorder: 6
         case .bentoGap: 2
+        case .yearGap: 3
+        case .textNudge: 2
         case .tilt: 0
         case .margin: 24
         case .columnSpacing: 20
@@ -87,6 +91,8 @@ enum Tune: String, CaseIterable {
         case .cardCorner: 0...48
         case .cardBorder: 0...20
         case .bentoGap: 0...10
+        case .yearGap: 0...10
+        case .textNudge: 0...8
         case .tilt: 0...6
         case .margin: 8...48
         case .columnSpacing: 0...48
