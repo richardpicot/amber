@@ -4,11 +4,11 @@ import UIKit
 /// can change them from the tuning panel (shake the phone to show or hide it). Changes last until the app quits.
 enum Tune: String, CaseIterable {
     // Card: the year and month cards.
-    case cardCorner, cardBorder, bentoGap, yearGap, textNudge, tilt, margin, columnSpacing, rowSpacing, tileCorner
+    case cardCorner, monthBorder, yearBorder, bentoGap, yearGap, textNudge, tilt, margin, columnSpacing, monthRowSpacing, yearRowSpacing, tileCorner
     // Colour cards only: shown in the Card tab when the Colour style is on.
     case photoInset, photoArea, textInset, photoShadowOpacity, photoShadowBlur, photoShadowOffset
-    // Shadow: under the cards and the photo tiles.
-    case shadowOpacity, shadowBlur, shadowOffset
+    // Shadow: under the cards and the photo tiles, plus the fine lines that define their edges.
+    case shadowOpacity, shadowBlur, shadowOffset, edgeShadow, outlineOpacity
     // Motion: opening and closing photos and levels, and pressing.
     case openDuration, closeDuration, pressScale
 
@@ -16,9 +16,9 @@ enum Tune: String, CaseIterable {
 
     var group: Group {
         switch self {
-        case .cardCorner, .cardBorder, .bentoGap, .yearGap, .textNudge, .tilt, .margin, .columnSpacing, .rowSpacing, .tileCorner,
+        case .cardCorner, .monthBorder, .yearBorder, .bentoGap, .yearGap, .textNudge, .tilt, .margin, .columnSpacing, .monthRowSpacing, .yearRowSpacing, .tileCorner,
              .photoInset, .photoArea, .textInset, .photoShadowOpacity, .photoShadowBlur, .photoShadowOffset: .card
-        case .shadowOpacity, .shadowBlur, .shadowOffset: .shadow
+        case .shadowOpacity, .shadowBlur, .shadowOffset, .edgeShadow, .outlineOpacity: .shadow
         case .openDuration, .closeDuration, .pressScale: .motion
         }
     }
@@ -34,14 +34,16 @@ enum Tune: String, CaseIterable {
     var title: String {
         switch self {
         case .cardCorner: "Corner"
-        case .cardBorder: "Border"
+        case .monthBorder: "Month border"
+        case .yearBorder: "Year border"
         case .bentoGap: "Month gap"
         case .yearGap: "Year gap"
         case .textNudge: "Text nudge"
         case .tilt: "Tilt"
         case .margin: "Margin"
         case .columnSpacing: "Column gap"
-        case .rowSpacing: "Row gap"
+        case .monthRowSpacing: "Month rows"
+        case .yearRowSpacing: "Year rows"
         case .tileCorner: "Grid corner"
         case .photoInset: "Colour rim"
         case .photoArea: "Photo height"
@@ -52,6 +54,8 @@ enum Tune: String, CaseIterable {
         case .shadowOpacity: "Opacity"
         case .shadowBlur: "Blur"
         case .shadowOffset: "Offset"
+        case .edgeShadow: "Edge"
+        case .outlineOpacity: "Outline"
         case .openDuration: "Open"
         case .closeDuration: "Close"
         case .pressScale: "Press"
@@ -61,15 +65,17 @@ enum Tune: String, CaseIterable {
     /// The shipping value.
     var defaultValue: CGFloat {
         switch self {
-        case .cardCorner: 26
-        case .cardBorder: 6
+        case .cardCorner: 28
+        case .monthBorder: 6
+        case .yearBorder: 8
         case .bentoGap: 2
         case .yearGap: 3
         case .textNudge: 2
         case .tilt: 0
         case .margin: 20
-        case .columnSpacing: 20
-        case .rowSpacing: 32
+        case .columnSpacing: 16
+        case .monthRowSpacing: 20
+        case .yearRowSpacing: 32
         case .tileCorner: 6
         case .photoInset: 2
         case .photoArea: 0.6
@@ -80,6 +86,8 @@ enum Tune: String, CaseIterable {
         case .shadowOpacity: 0.12
         case .shadowBlur: 18
         case .shadowOffset: 8
+        case .edgeShadow: 1
+        case .outlineOpacity: 0.1
         case .openDuration: 0.3
         case .closeDuration: 0.25
         case .pressScale: 0.97
@@ -89,14 +97,16 @@ enum Tune: String, CaseIterable {
     var range: ClosedRange<CGFloat> {
         switch self {
         case .cardCorner: 0...48
-        case .cardBorder: 0...20
+        case .monthBorder: 0...20
+        case .yearBorder: 0...20
         case .bentoGap: 0...10
         case .yearGap: 0...10
         case .textNudge: 0...8
         case .tilt: 0...6
         case .margin: 8...48
         case .columnSpacing: 0...48
-        case .rowSpacing: 8...64
+        case .monthRowSpacing: 8...64
+        case .yearRowSpacing: 8...64
         case .tileCorner: 0...24
         case .photoInset: 0...20
         case .photoArea: 0.35...0.85
@@ -107,6 +117,8 @@ enum Tune: String, CaseIterable {
         case .shadowOpacity: 0...0.5
         case .shadowBlur: 0...48
         case .shadowOffset: 0...32
+        case .edgeShadow: 0...2
+        case .outlineOpacity: 0...0.3
         case .openDuration: 0.1...1
         case .closeDuration: 0.1...1
         case .pressScale: 0.85...1

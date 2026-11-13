@@ -34,7 +34,16 @@ class PressableCell: UICollectionViewCell {
             let transform = pressed ? self.restingTransform.scaledBy(x: Tune.pressScale.value, y: Tune.pressScale.value) : self.restingTransform
             self.pressedViews.forEach { $0.transform = transform }
         }
+        isPressedDown = pressed
     }
+
+    /// Whether the cell shows as pressed, for styles that change with it, such as darker edge shadows.
+    private(set) var isPressedDown = false {
+        didSet { if isPressedDown != oldValue { pressChanged() } }
+    }
+
+    /// Called when the cell starts or stops showing as pressed. Does nothing unless overridden.
+    func pressChanged() {}
 
     override func prepareForReuse() {
         super.prepareForReuse()
@@ -42,6 +51,7 @@ class PressableCell: UICollectionViewCell {
             view.layer.removeAllAnimations()
             view.transform = restingTransform
         }
+        isPressedDown = false
     }
 }
 
@@ -53,6 +63,70 @@ extension CALayer {
         shadowOpacity = Float(Tune.shadowOpacity.value)
         shadowRadius = Tune.shadowBlur.value
         shadowOffset = CGSize(width: 0, height: Tune.shadowOffset.value)
+    }
+}
+
+/// The fine line just inside a photo's edge: half a point of 10% black in light mode, 10% white in dark. It
+/// gives photos a consistent edge, so light ones don't bleed into a light page or dark ones into a dark page.
+enum PhotoOutline {
+    static let width: CGFloat = 0.5
+
+    static func colour(for traits: UITraitCollection) -> CGColor {
+        (traits.userInterfaceStyle == .dark ? UIColor.white : UIColor.black).withAlphaComponent(Tune.outlineOpacity.value).cgColor
+    }
+}
+
+/// The shadows that define the edge of a photo tile or card, layered over its soft shadow: a hairline ring
+/// half a point past the edge, a close shadow just beneath it and a wider, deeper one. Dark shadows barely
+/// show on a dark page, so dark mode keeps only the ring, in white. Pressing darkens them by a third. Each is
+/// its own layer, since a layer casts only one shadow. The layers have no content, so only their shadows draw.
+final class EdgeShadow {
+    private let ring = CALayer()
+    private let near = CALayer()
+    private let far = CALayer()
+    /// Each shadow's opacity at rest in light mode, before the Edge strength is applied.
+    private static let ringOpacity: Float = 0.1, nearOpacity: Float = 0.04, farOpacity: Float = 0.08
+    /// How much darker the shadows get while pressed.
+    private static let pressedFactor: Float = 4 / 3
+    /// Whether the hairline ring is drawn. Photo tiles leave it out: their outline already marks the edge.
+    private let showsRing: Bool
+
+    init(showsRing: Bool = true) {
+        self.showsRing = showsRing
+        ring.shadowRadius = 0
+        ring.shadowOffset = .zero
+        near.shadowRadius = 5
+        near.shadowOffset = CGSize(width: 0, height: 5)
+        far.shadowRadius = 12.5
+        far.shadowOffset = CGSize(width: 0, height: 15)
+        for layer in [ring, near, far] { layer.shadowColor = UIColor.black.cgColor }
+    }
+
+    /// Adds the layers to the back of `host`, so they sit under its other content.
+    func install(in host: CALayer) {
+        for layer in [ring, near, far] where layer !== ring || showsRing { host.insertSublayer(layer, at: 0) }
+    }
+
+    /// Shapes the shadows to a rounded rectangle filling `bounds` of the host.
+    func layout(in bounds: CGRect, cornerRadius: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in [ring, near, far] { layer.frame = bounds }
+        let shape = CGRect(origin: .zero, size: bounds.size)
+        // The ring has no blur and spreads half a point past the edge, so it reads as a hairline.
+        ring.shadowPath = UIBezierPath(roundedRect: shape.insetBy(dx: -0.5, dy: -0.5), cornerRadius: cornerRadius + 0.5).cgPath
+        let path = UIBezierPath(roundedRect: shape, cornerRadius: cornerRadius).cgPath
+        near.shadowPath = path
+        far.shadowPath = path
+        CATransaction.commit()
+    }
+
+    func style(dark: Bool, pressed: Bool) {
+        let strength = Float(Tune.edgeShadow.value) * (pressed ? Self.pressedFactor : 1)
+        ring.shadowColor = (dark ? UIColor.white : UIColor.black).cgColor
+        ring.shadowOpacity = strength * Self.ringOpacity
+        near.shadowOpacity = dark ? 0 : strength * Self.nearOpacity
+        far.shadowOpacity = dark ? 0 : strength * Self.farOpacity
     }
 }
 
@@ -71,9 +145,15 @@ final class PhotoCell: PressableCell {
     /// its tile) hides the shadow with it.
     private let clip = UIView()
     private static var radius: CGFloat { Tune.tileCorner.value }
+    /// No ring on photo tiles: the outline inside their edge already defines it.
+    private let edge = EdgeShadow(showsRing: false)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        edge.install(in: contentView.layer)
+        // The outline is the clip's border, which draws over the photo, video and badge inside it.
+        clip.layer.borderWidth = PhotoOutline.width
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PhotoCell, _: UITraitCollection) in cell.styleEdges() }
         // Softly rounded tiles for the masonry grid. The content view and photo carry the same radius as the
         // clip, so the viewer's opening animation starts from a matching shape.
         applyTuning()
@@ -116,6 +196,15 @@ final class PhotoCell: PressableCell {
         shade.frame = CGRect(x: contentView.bounds.maxX - size, y: 0, width: size, height: size)
         contentView.layer.shadowPath = UIBezierPath(roundedRect: contentView.bounds, cornerRadius: Self.radius).cgPath
         CATransaction.commit()
+        edge.layout(in: contentView.bounds, cornerRadius: Self.radius)
+    }
+
+    override func pressChanged() { styleEdges() }
+
+    /// The outline and edge shadows, which follow light and dark mode and the press.
+    private func styleEdges() {
+        clip.layer.borderColor = PhotoOutline.colour(for: traitCollection)
+        edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
     }
 
     /// Restyles the tile from the current `Tune` values: corners and shadow.
@@ -125,6 +214,7 @@ final class PhotoCell: PressableCell {
             layer.cornerCurve = .continuous
         }
         contentView.layer.applySoftShadow()
+        styleEdges()
         setNeedsLayout()
     }
 
@@ -159,12 +249,18 @@ final class PeriodCell: PressableCell {
     /// Casts a soft shadow under the card. It's a separate view because the card clips its photos, and
     /// clipping would cut off its own shadow.
     private let shadow = UIView()
+    /// The tight edge shadows, on the shadow view so they press and tilt with the card.
+    private let edge = EdgeShadow()
+    /// A fine line around each photo on the card, drawn as one shape over them all. One shape, rather than a
+    /// border on each photo, so where photo edges meet the card's rounded corner the line follows the curve
+    /// instead of being cut off by it, and lines that overlap don't darken.
+    private let outline = CAShapeLayer()
     /// On a colour card, a small shadow under the inset photos, lifting them slightly off the colour.
     private let photoShadow = UIView()
     /// On a colour card, how far the photos sit in from the surface's edges, so the colour wraps around them.
     private static var photoInset: CGFloat { Tune.photoInset.value }
     /// The photos' corners on a colour card, concentric with the surface's.
-    private static var photoRadius: CGFloat { max(0, innerRadius - photoInset) }
+    private var photoRadius: CGFloat { max(0, innerRadius - Self.photoInset) }
     /// Only the card and its shadow press in and tilt; the title underneath stays put and level.
     override var pressedViews: [UIView] { [card, shadow] }
     private var tiles: [PhotoImageView] = []
@@ -187,21 +283,25 @@ final class PeriodCell: PressableCell {
     private static let textGap: CGFloat = 8
     /// The gap between photos: a touch wider on the larger year cards, so the photos read as separate.
     private var gap: CGFloat { largeTitle ? Tune.yearGap.value : Tune.bentoGap.value }
-    /// Concentric corners: the inner radius is the card's minus the border, so the two curves run parallel.
-    static var border: CGFloat { Tune.cardBorder.value }
+    /// The white border around the photos: a touch thicker on the larger year cards, so it stays in proportion.
+    static func border(years: Bool) -> CGFloat { years ? Tune.yearBorder.value : Tune.monthBorder.value }
+    private var border: CGFloat { Self.border(years: largeTitle) }
     /// Where titles start: the photos' edge inside the border, plus a small optical nudge. A letter's side
     /// bearing and the photos' rounded corners make text set exactly on the edge look a touch too far left.
-    static var textInset: CGFloat { border + Tune.textNudge.value }
+    static func textInset(years: Bool) -> CGFloat { border(years: years) + Tune.textNudge.value }
+    private var textInset: CGFloat { Self.textInset(years: largeTitle) }
+    /// Concentric corners: the inner radius is the card's minus the border, so the two curves run parallel.
     private static var outerRadius: CGFloat { Tune.cardCorner.value }
-    private static var innerRadius: CGFloat { max(0, outerRadius - border) }
+    private var innerRadius: CGFloat { max(0, Self.outerRadius - border) }
     /// Small tilts so the grid looks like prints laid on a table, as fractions of the largest (`Tune.tilt`,
     /// in degrees). Picked per card from its id, so a card keeps its tilt.
     private static let tilts: [CGFloat] = [-1, -0.625, -0.3125, 0.3125, 0.625, 1]
     private var tiltFraction: CGFloat = 0
-    /// Space around the cards: the screen margin, between columns, and between rows.
+    /// Space around the cards: the screen margin, between columns, and between rows. Year cards are larger,
+    /// so their rows sit further apart than months'.
     static var margin: CGFloat { Tune.margin.value }
     static var columnSpacing: CGFloat { Tune.columnSpacing.value }
-    static var rowSpacing: CGFloat { Tune.rowSpacing.value }
+    static func rowSpacing(years: Bool) -> CGFloat { years ? Tune.yearRowSpacing.value : Tune.monthRowSpacing.value }
 
     // Colour cards.
     private var isColourCard = false
@@ -248,6 +348,13 @@ final class PeriodCell: PressableCell {
             surface.addSubview(text)
         }
         shadow.isUserInteractionEnabled = false
+        edge.install(in: shadow.layer)
+        outline.fillColor = nil
+        outline.lineWidth = PhotoOutline.width
+        // Above the photos, which are added later as subviews.
+        outline.zPosition = 1
+        mosaic.layer.addSublayer(outline)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PeriodCell, _: UITraitCollection) in cell.styleEdges() }
         applyTuning()
         contentView.addSubview(shadow)
         contentView.addSubview(card)
@@ -266,7 +373,7 @@ final class PeriodCell: PressableCell {
         // Placed by bounds and centre rather than frame, so layout stays correct while they're tilted or pressed.
         card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         card.center = CGPoint(x: width / 2, y: height / 2)
-        surface.frame = card.bounds.insetBy(dx: Self.border, dy: Self.border)
+        surface.frame = card.bounds.insetBy(dx: border, dy: border)
         if isColourCard {
             // Photos across the top, inset so the colour wraps around them, then the name and detail on the
             // colour below, as on an editorial card.
@@ -276,7 +383,7 @@ final class PeriodCell: PressableCell {
             mosaic.frame = CGRect(x: photoInset, y: photoInset, width: surface.bounds.width - photoInset * 2,
                                   height: photoHeight - photoInset)
             photoShadow.frame = mosaic.frame
-            photoShadow.layer.shadowPath = UIBezierPath(roundedRect: photoShadow.bounds, cornerRadius: Self.photoRadius).cgPath
+            photoShadow.layer.shadowPath = UIBezierPath(roundedRect: photoShadow.bounds, cornerRadius: photoRadius).cgPath
             let detailHeight = surfaceDetail.font.lineHeight
             surfaceDetail.frame = CGRect(x: inset, y: surface.bounds.height - inset - detailHeight,
                                          width: surface.bounds.width - inset * 2, height: detailHeight)
@@ -293,8 +400,35 @@ final class PeriodCell: PressableCell {
         for (tile, frame) in zip(tiles, BentoLayout.frames(for: template, in: mosaic.bounds.size, gap: gap)) {
             tile.frame = frame
         }
+        edge.layout(in: shadow.bounds, cornerRadius: Self.outerRadius)
+        layoutOutline()
         // Lined up with the photos' edge inside the border, not the card's outer edge.
-        title.frame = CGRect(x: Self.textInset, y: height + Self.textGap, width: width - Self.textInset - Self.border, height: title.font.lineHeight)
+        title.frame = CGRect(x: textInset, y: height + Self.textGap, width: width - textInset - border, height: title.font.lineHeight)
+    }
+
+    /// Traces the photo area's rounded edge and each photo, inset by half the line's width so the line sits
+    /// just inside the edge rather than straddling it.
+    private func layoutOutline() {
+        // The photos are rounded by whatever clips them: the surface on a bento card, the mosaic on a colour card.
+        let radius = isColourCard ? photoRadius : innerRadius
+        let inset = PhotoOutline.width / 2
+        let path = UIBezierPath(roundedRect: mosaic.bounds.insetBy(dx: inset, dy: inset), cornerRadius: max(0, radius - inset))
+        for tile in tiles where !tile.isHidden {
+            path.append(UIBezierPath(rect: tile.frame.insetBy(dx: inset, dy: inset)))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        outline.frame = mosaic.bounds
+        outline.path = path.cgPath
+        CATransaction.commit()
+    }
+
+    override func pressChanged() { styleEdges() }
+
+    /// The outline and edge shadows, which follow light and dark mode and the press.
+    private func styleEdges() {
+        outline.strokeColor = PhotoOutline.colour(for: traitCollection)
+        edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
     }
 
     override func prepareForReuse() {
@@ -307,15 +441,16 @@ final class PeriodCell: PressableCell {
     /// Restyles the card from the current `Tune` values: corners, border, shadow and tilt.
     func applyTuning() {
         card.layer.cornerRadius = Self.outerRadius
-        surface.layer.cornerRadius = Self.innerRadius
+        surface.layer.cornerRadius = innerRadius
         // On a colour card the photos are inset with their own concentric corners; on a bento card they fill
         // the surface, which rounds them.
-        mosaic.layer.cornerRadius = isColourCard ? Self.photoRadius : 0
+        mosaic.layer.cornerRadius = isColourCard ? photoRadius : 0
         photoShadow.isHidden = !isColourCard
         photoShadow.layer.shadowOpacity = Float(Tune.photoShadowOpacity.value)
         photoShadow.layer.shadowRadius = Tune.photoShadowBlur.value
         photoShadow.layer.shadowOffset = CGSize(width: 0, height: Tune.photoShadowOffset.value)
         shadow.layer.applySoftShadow()
+        styleEdges()
         applyTilt()
         setNeedsLayout()
     }
@@ -324,6 +459,17 @@ final class PeriodCell: PressableCell {
         // Reduce Motion keeps cards level, for a calmer grid.
         let degrees = UIAccessibility.isReduceMotionEnabled ? 0 : tiltFraction * Tune.tilt.value
         restingTransform = CGAffineTransform(rotationAngle: degrees * .pi / 180)
+        smoothEdges()
+    }
+
+    /// Core Animation doesn't smooth the straight edges of a rotated layer, so a tilted card's sides and the
+    /// gaps between its photos look stepped. This asks for smoothed edges on every layer with a visible edge,
+    /// but only while the card is tilted: a level card's edges sit on whole pixels and don't need it.
+    private func smoothEdges() {
+        let tilted = restingTransform != .identity
+        for layer in [card.layer, surface.layer, mosaic.layer] + tiles.flatMap({ [$0.layer, $0.imageView.layer] }) {
+            layer.allowsEdgeAntialiasing = tilted
+        }
     }
 
     /// Shows a year, or with `months`, a month, as a card of photos from across it.
@@ -382,6 +528,8 @@ final class PeriodCell: PressableCell {
             tiles.append(tile)
         }
         for (index, tile) in tiles.enumerated() { tile.isHidden = index >= picks.count }
+        // New tiles need smoothed edges too if the card is tilted.
+        smoothEdges()
         setNeedsLayout()
         layoutIfNeeded()
         let scale = window?.screen.scale ?? traitCollection.displayScale
@@ -437,10 +585,11 @@ final class PeriodCell: PressableCell {
 /// In Months, a large year title that breaks the grid where one year ends and the next begins.
 final class YearHeader: UICollectionReusableView {
     let title = label(font: YearHeader.font, color: .label)
-    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + PeriodCell.textInset)
+    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + PeriodCell.textInset(years: false))
 
-    /// Keeps the title lined up with the photos' edge inside the cards when the margin or border is tuned.
-    func applyTuning() { leading.constant = PeriodCell.margin + PeriodCell.textInset }
+    /// Keeps the title lined up with the photos' edge inside the month cards (it only appears in Months) when
+    /// the margin or border is tuned.
+    func applyTuning() { leading.constant = PeriodCell.margin + PeriodCell.textInset(years: false) }
     static let font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 30, weight: .bold), maximumPointSize: 44)
 
     override init(frame: CGRect) {

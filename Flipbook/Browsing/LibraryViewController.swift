@@ -434,13 +434,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func albumMenu() -> UIMenu? {
         guard !library.albums.isEmpty else { return nil }
         let selected = library.selectedAlbum
-        let wholeLibrary = UIAction(title: "Library", image: UIImage(systemName: "photo.on.rectangle"),
+        let librarySymbol = "photo.on.rectangle", albumSymbol = "rectangle.stack"
+        let wholeLibrary = UIAction(title: "Library", image: UIImage(systemName: librarySymbol),
                                     state: selected == nil ? .on : .off) { [weak self] _ in self?.startAtStart = true; self?.library.selectAlbum(nil) }
         let albums = library.albums.map { album in
-            UIAction(title: album.title, image: UIImage(systemName: "rectangle.stack"),
+            UIAction(title: album.title, image: UIImage(systemName: albumSymbol),
                      state: album == selected ? .on : .off) { [weak self] _ in self?.startAtStart = true; self?.library.selectAlbum(album) }
         }
-        return UIMenu(title: "Album", subtitle: selected?.title ?? "Library", image: UIImage(systemName: "rectangle.stack"),
+        // The icon matches what's chosen: the library's when it's the whole library, an album's otherwise.
+        return UIMenu(title: "Album", subtitle: selected?.title ?? "Library",
+                      image: UIImage(systemName: selected == nil ? librarySymbol : albumSymbol),
                       children: [UIMenu(options: .displayInline, children: [wholeLibrary]),
                                  UIMenu(options: .displayInline, children: albums)])
     }
@@ -798,7 +801,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let side: CGFloat = books ? 22 : PeriodCell.margin
         return .init(top: 0, left: side, bottom: books ? 24 : 16, right: side)
     }
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : PeriodCell.rowSpacing }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat { books ? 30 : PeriodCell.rowSpacing(years: scale == .years) }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat { books ? 24 : PeriodCell.columnSpacing }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
         if showsYearTitles {
