@@ -47,6 +47,11 @@ final class MotionPreviewView: UIView {
     private var looper: AVPlayerLooper?
     /// The item playing when `loops` is off, to recognise when it reaches the end.
     private var singleItem: AVPlayerItem?
+    /// Starts the fade back to the still shortly before a play-once clip ends, so the motion and the still
+    /// crossfade rather than the clip stopping and then fading.
+    private var endingObserver: Any?
+    /// How long the crossfade back to the still takes, and so how early before the end it starts.
+    private static let endingFade: TimeInterval = 0.45
     private var readiness: NSKeyValueObservation?
     private weak var library: PhotoLibrary?
     private var request = PHInvalidImageRequestID
@@ -120,8 +125,21 @@ final class MotionPreviewView: UIView {
             looper = AVPlayerLooper(player: player, templateItem: item)
         } else {
             singleItem = item
+            // Hold the last frame at the end. A queue player otherwise moves on to an empty queue and clears
+            // the picture at once, which is what made the clip jump back to the still.
+            player.actionAtItemEnd = .pause
             player.insert(item, after: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(finished(_:)), name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+            Task { @MainActor [weak self, weak player] in
+                guard let duration = try? await item.asset.load(.duration), duration.isNumeric,
+                      let self, let player, self.token == token else { return }
+                let start = max(0, duration.seconds - Self.endingFade)
+                self.endingObserver = player.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: start, preferredTimescale: 600))],
+                                                                     queue: .main) { [weak self] in
+                    guard let self, self.token == token else { return }
+                    self.fadeOut(duration: Self.endingFade)
+                }
+            }
         }
         self.player = player
         playerLayer.player = player
@@ -135,6 +153,7 @@ final class MotionPreviewView: UIView {
     func stop() {
         guard isPlaying else { return }
         isPlaying = false
+        isFadingOut = false
         onProgress?(nil)
         token = UUID()
         library?.cancel(request)
@@ -144,6 +163,8 @@ final class MotionPreviewView: UIView {
             NotificationCenter.default.removeObserver(self, name: AVPlayerItem.didPlayToEndTimeNotification, object: singleItem)
             self.singleItem = nil
         }
+        if let endingObserver { player?.removeTimeObserver(endingObserver) }
+        endingObserver = nil
         player?.pause()
         looper = nil
         player = nil
@@ -152,7 +173,8 @@ final class MotionPreviewView: UIView {
         alpha = 0
     }
 
-    /// A play-once clip reached its end.
+    /// A play-once clip reached its end. Usually the crossfade has already started just before; this covers
+    /// clips too short for that.
     @objc private func finished(_ notification: Notification) {
         // AVFoundation may post this off the main thread.
         DispatchQueue.main.async { [weak self] in
@@ -161,15 +183,19 @@ final class MotionPreviewView: UIView {
         }
     }
 
-    /// Fades back to the still underneath, then releases the player. Used when a play-once clip ends,
-    /// and when a press and hold ends before it does.
-    func fadeOut() {
-        guard isPlaying else { return }
+    /// Crossfades back to the still underneath while the clip plays out, then releases the player. Used as a
+    /// play-once clip ends, and when a press and hold ends before it does.
+    func fadeOut(duration: TimeInterval = 0.3) {
+        guard isPlaying, !isFadingOut else { return }
+        isFadingOut = true
         let token = self.token
-        UIView.animate(withDuration: 0.3, animations: { self.alpha = 0 }) { _ in
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
+            self.alpha = 0
+        } completion: { _ in
             if self.token == token { self.stop() }
         }
     }
+    private var isFadingOut = false
 
     private func fadeIn() {
         guard isPlaying, alpha == 0 else { return }

@@ -1,3 +1,4 @@
+import Photos
 import UIKit
 
 /// A grid cell that shrinks slightly the moment a finger lands on it and springs back when it lifts, so
@@ -7,9 +8,12 @@ class PressableCell: UICollectionViewCell {
     /// has been visible for at least `minimumPress`.
     private var pressStart: CFTimeInterval = 0
     private static let minimumPress: CFTimeInterval = 0.1
-    private static let pressedScale: CGFloat = 0.97
     /// The views that shrink on press. The whole cell by default; a card shrinks only its photos.
     var pressedViews: [UIView] { [self] }
+    /// Where the pressed views sit when not pressed, such as a card's slight tilt. Pressing shrinks from here.
+    var restingTransform: CGAffineTransform = .identity {
+        didSet { pressedViews.forEach { $0.transform = restingTransform } }
+    }
 
     override var isHighlighted: Bool {
         didSet {
@@ -27,7 +31,7 @@ class PressableCell: UICollectionViewCell {
     private func animatePress(pressed: Bool, delay: TimeInterval) {
         UIView.animate(springDuration: pressed ? 0.18 : 0.45, bounce: pressed ? 0 : 0.3, initialSpringVelocity: 0,
                        delay: delay, options: [.allowUserInteraction, .beginFromCurrentState]) {
-            let transform = pressed ? CGAffineTransform(scaleX: Self.pressedScale, y: Self.pressedScale) : .identity
+            let transform = pressed ? self.restingTransform.scaledBy(x: Tune.pressScale.value, y: Tune.pressScale.value) : self.restingTransform
             self.pressedViews.forEach { $0.transform = transform }
         }
     }
@@ -36,7 +40,7 @@ class PressableCell: UICollectionViewCell {
         super.prepareForReuse()
         for view in pressedViews {
             view.layer.removeAllAnimations()
-            view.transform = .identity
+            view.transform = restingTransform
         }
     }
 }
@@ -46,9 +50,9 @@ extension CALayer {
     /// the page. Pair with a `shadowPath` matching the shape, which saves working it out from the pixels.
     func applySoftShadow() {
         shadowColor = UIColor.black.cgColor
-        shadowOpacity = 0.12
-        shadowRadius = 18
-        shadowOffset = CGSize(width: 0, height: 8)
+        shadowOpacity = Float(Tune.shadowOpacity.value)
+        shadowRadius = Tune.shadowBlur.value
+        shadowOffset = CGSize(width: 0, height: Tune.shadowOffset.value)
     }
 }
 
@@ -66,17 +70,13 @@ final class PhotoCell: PressableCell {
     /// cast the tile's shadow, and hiding the content view (as the viewer does while a photo flies out of
     /// its tile) hides the shadow with it.
     private let clip = UIView()
-    private static let radius: CGFloat = 6
+    private static var radius: CGFloat { Tune.tileCorner.value }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         // Softly rounded tiles for the masonry grid. The content view and photo carry the same radius as the
         // clip, so the viewer's opening animation starts from a matching shape.
-        for layer in [contentView.layer, clip.layer, photoView.layer] {
-            layer.cornerRadius = Self.radius
-            layer.cornerCurve = .continuous
-        }
-        contentView.layer.applySoftShadow()
+        applyTuning()
         clip.clipsToBounds = true
         clip.isUserInteractionEnabled = false
         contentView.addSubview(clip)
@@ -118,6 +118,16 @@ final class PhotoCell: PressableCell {
         CATransaction.commit()
     }
 
+    /// Restyles the tile from the current `Tune` values: corners and shadow.
+    func applyTuning() {
+        for layer in [contentView.layer, clip.layer, photoView.layer] {
+            layer.cornerRadius = Self.radius
+            layer.cornerCurve = .continuous
+        }
+        contentView.layer.applySoftShadow()
+        setNeedsLayout()
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         photoView.reset()
@@ -138,52 +148,105 @@ final class PhotoCell: PressableCell {
 /// A year or month in the grid: a small bento of photos from across the period, with its name and count
 /// underneath. Tapping or pinching zooms into the period.
 final class PeriodCell: PressableCell {
-    /// The bento area: square for months and wide for years, with generously rounded outer corners, holding
-    /// up to `BentoLayout.maxTiles` photos. It clips its photos, so the card's outer corners are round while
-    /// the corners between photos, inside the shape, stay square.
+    /// The card: square for months and wide for years, like a printed photo with a border around it.
+    private let card = UIView()
+    /// The inner surface, inside the border. Clear for bento cards; filled with a key colour from the photos
+    /// for colour cards, with the name written on it.
+    private let surface = UIView()
+    /// The bento of photos: the whole surface for bento cards, the top of it for colour cards. It clips its
+    /// photos, so its corners are round while the corners between photos, inside the shape, stay square.
     private let mosaic = UIView()
-    /// Casts a soft shadow under the bento. It's a separate view because the bento clips its photos, and
+    /// Casts a soft shadow under the card. It's a separate view because the card clips its photos, and
     /// clipping would cut off its own shadow.
     private let shadow = UIView()
-    /// Only the photos and their shadow press in; the title underneath stays put.
-    override var pressedViews: [UIView] { [mosaic, shadow] }
+    /// On a colour card, a small shadow under the inset photos, lifting them slightly off the colour.
+    private let photoShadow = UIView()
+    /// On a colour card, how far the photos sit in from the surface's edges, so the colour wraps around them.
+    private static var photoInset: CGFloat { Tune.photoInset.value }
+    /// The photos' corners on a colour card, concentric with the surface's.
+    private static var photoRadius: CGFloat { max(0, innerRadius - photoInset) }
+    /// Only the card and its shadow press in and tilt; the title underneath stays put and level.
+    override var pressedViews: [UIView] { [card, shadow] }
     private var tiles: [PhotoImageView] = []
     private var template: [CGRect] = []
     /// The photos on the card, in tile order: the first is the feature photo.
     private(set) var shownPhotoIDs: [String] = []
+    /// The name under a bento card.
     private let title = label(font: PeriodCell.titleFont, color: .label)
+    /// The name and detail inside a colour card.
+    private let surfaceTitle = label(font: PeriodCell.titleFont, color: .white)
+    private let surfaceDetail = label(font: PeriodCell.detailFont, color: UIColor.white.withAlphaComponent(0.6))
     private static let titleFont = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 26)
+    private static let detailFont = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 19)
+    private static func surfaceTitleFont(large: Bool) -> UIFont {
+        UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: large ? 30 : 20, weight: .medium), maximumPointSize: large ? 44 : 30)
+    }
     /// Years use the same large bold title as the year breaks in Months.
     private var largeTitle = false
     private static func font(large: Bool) -> UIFont { large ? YearHeader.font : titleFont }
     private static let textGap: CGFloat = 8
-    private static let gap: CGFloat = 2
-    private static let outerRadius: CGFloat = 24
+    private static var gap: CGFloat { Tune.bentoGap.value }
+    /// Concentric corners: the inner radius is the card's minus the border, so the two curves run parallel.
+    private static var border: CGFloat { Tune.cardBorder.value }
+    private static var outerRadius: CGFloat { Tune.cardCorner.value }
+    private static var innerRadius: CGFloat { max(0, outerRadius - border) }
+    /// Small tilts so the grid looks like prints laid on a table, as fractions of the largest (`Tune.tilt`,
+    /// in degrees). Picked per card from its id, so a card keeps its tilt.
+    private static let tilts: [CGFloat] = [-1, -0.625, -0.3125, 0.3125, 0.625, 1]
+    private var tiltFraction: CGFloat = 0
     /// Space around the cards: the screen margin, between columns, and between rows.
-    static let margin: CGFloat = 24
-    static let columnSpacing: CGFloat = 20
-    static let rowSpacing: CGFloat = 32
+    static var margin: CGFloat { Tune.margin.value }
+    static var columnSpacing: CGFloat { Tune.columnSpacing.value }
+    static var rowSpacing: CGFloat { Tune.rowSpacing.value }
 
-    /// The card's height for a given width: the bento at `aspect` (height ÷ width; square for months,
-    /// wider for years) plus a line for its name.
+    // Colour cards.
+    private var isColourCard = false
+    /// Photos to consider for a colour card: spread across the period, so its most colourful moments can lead.
+    private static let colourCandidates = 10
+    private static let colourTiles = 3
+    private static let neutralSurface = KeyColour.surface(from: nil)
+    /// The chosen photos and key colour for each colour card, by period, so a card looks the same each time.
+    private static var colourChoices: [String: (ids: [String], colour: UIColor)] = [:]
+    private var colourRequests: [PHImageRequestID] = []
+    private var colourToken = UUID()
+    private weak var library: PhotoLibrary?
+
+    /// The card's height for a given width: the card at `aspect` (height ÷ width; square for months, wider for
+    /// years), plus a line for its name under bento cards. Colour cards carry their name inside.
     static func height(forWidth width: CGFloat, aspect: CGFloat, largeTitle: Bool) -> CGFloat {
-        (width * aspect + textGap + font(large: largeTitle).lineHeight).rounded(.up)
+        let label = Tuning.colourCards ? 0 : textGap + font(large: largeTitle).lineHeight
+        return (width * aspect + label).rounded(.up)
     }
 
-    /// The bento's height in a card of a given height: whatever the name underneath leaves.
+    /// The card's height in a cell of a given height: whatever the name underneath leaves.
     static func mosaicHeight(inCardOfHeight height: CGFloat, largeTitle: Bool) -> CGFloat {
-        height - textGap - font(large: largeTitle).lineHeight
+        Tuning.colourCards ? height : height - textGap - font(large: largeTitle).lineHeight
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        mosaic.layer.cornerRadius = Self.outerRadius
+        // A border in the grouped-content colour: white in light mode, dark grey in dark mode.
+        card.backgroundColor = .secondarySystemGroupedBackground
+        card.layer.cornerCurve = .continuous
+        card.isUserInteractionEnabled = false
+        surface.layer.cornerCurve = .continuous
+        surface.clipsToBounds = true
         mosaic.layer.cornerCurve = .continuous
         mosaic.clipsToBounds = true
-        shadow.layer.applySoftShadow()
+        card.addSubview(surface)
+        photoShadow.isUserInteractionEnabled = false
+        photoShadow.layer.shadowColor = UIColor.black.cgColor
+        surface.addSubview(photoShadow)
+        surface.addSubview(mosaic)
+        for text in [surfaceTitle, surfaceDetail] {
+            text.numberOfLines = 1
+            text.lineBreakMode = .byTruncatingTail
+            surface.addSubview(text)
+        }
         shadow.isUserInteractionEnabled = false
+        applyTuning()
         contentView.addSubview(shadow)
-        contentView.addSubview(mosaic)
+        contentView.addSubview(card)
         title.numberOfLines = 1
         title.lineBreakMode = .byTruncatingTail
         contentView.addSubview(title)
@@ -196,11 +259,31 @@ final class PeriodCell: PressableCell {
         super.layoutSubviews()
         let width = contentView.bounds.width
         let height = Self.mosaicHeight(inCardOfHeight: contentView.bounds.height, largeTitle: largeTitle).rounded()
-        // Placed by bounds and centre rather than frame, so layout stays correct while a press has them scaled.
-        mosaic.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        mosaic.center = CGPoint(x: width / 2, y: height / 2)
-        shadow.bounds = mosaic.bounds
-        shadow.center = mosaic.center
+        // Placed by bounds and centre rather than frame, so layout stays correct while they're tilted or pressed.
+        card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        card.center = CGPoint(x: width / 2, y: height / 2)
+        surface.frame = card.bounds.insetBy(dx: Self.border, dy: Self.border)
+        if isColourCard {
+            // Photos across the top, inset so the colour wraps around them, then the name and detail on the
+            // colour below, as on an editorial card.
+            let inset = Tune.textInset.value
+            let photoInset = Self.photoInset
+            let photoHeight = (surface.bounds.height * Tune.photoArea.value).rounded()
+            mosaic.frame = CGRect(x: photoInset, y: photoInset, width: surface.bounds.width - photoInset * 2,
+                                  height: photoHeight - photoInset)
+            photoShadow.frame = mosaic.frame
+            photoShadow.layer.shadowPath = UIBezierPath(roundedRect: photoShadow.bounds, cornerRadius: Self.photoRadius).cgPath
+            let detailHeight = surfaceDetail.font.lineHeight
+            surfaceDetail.frame = CGRect(x: inset, y: surface.bounds.height - inset - detailHeight,
+                                         width: surface.bounds.width - inset * 2, height: detailHeight)
+            let titleHeight = surfaceTitle.font.lineHeight
+            surfaceTitle.frame = CGRect(x: inset, y: surfaceDetail.frame.minY - 2 - titleHeight,
+                                        width: surface.bounds.width - inset * 2, height: titleHeight)
+        } else {
+            mosaic.frame = surface.bounds
+        }
+        shadow.bounds = card.bounds
+        shadow.center = card.center
         // Giving the shadow its exact shape saves Core Animation working it out from the pixels every frame.
         shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: Self.outerRadius).cgPath
         for (tile, frame) in zip(tiles, BentoLayout.frames(for: template, in: mosaic.bounds.size, gap: Self.gap)) {
@@ -213,17 +296,80 @@ final class PeriodCell: PressableCell {
         super.prepareForReuse()
         tiles.forEach { $0.reset() }
         shownPhotoIDs = []
+        cancelColourRequests()
     }
 
-    /// Shows a year, or with `months`, a month, as a bento of photos from across it.
+    /// Restyles the card from the current `Tune` values: corners, border, shadow and tilt.
+    func applyTuning() {
+        card.layer.cornerRadius = Self.outerRadius
+        surface.layer.cornerRadius = Self.innerRadius
+        // On a colour card the photos are inset with their own concentric corners; on a bento card they fill
+        // the surface, which rounds them.
+        mosaic.layer.cornerRadius = isColourCard ? Self.photoRadius : 0
+        photoShadow.isHidden = !isColourCard
+        photoShadow.layer.shadowOpacity = Float(Tune.photoShadowOpacity.value)
+        photoShadow.layer.shadowRadius = Tune.photoShadowBlur.value
+        photoShadow.layer.shadowOffset = CGSize(width: 0, height: Tune.photoShadowOffset.value)
+        shadow.layer.applySoftShadow()
+        applyTilt()
+        setNeedsLayout()
+    }
+
+    private func applyTilt() {
+        // Reduce Motion keeps cards level, for a calmer grid.
+        let degrees = UIAccessibility.isReduceMotionEnabled ? 0 : tiltFraction * Tune.tilt.value
+        restingTransform = CGAffineTransform(rotationAngle: degrees * .pi / 180)
+    }
+
+    /// Shows a year, or with `months`, a month, as a card of photos from across it.
     func configure(_ group: PhotoGroup, library: PhotoLibrary, months: Bool) {
-        // Set first: the title's size decides how tall the bento is, and so what size its photos are requested at.
+        self.library = library
+        // Set first: the title's size and the card style decide how tall the photos are, and so what size
+        // they're requested at.
         largeTitle = !months
+        isColourCard = Tuning.colourCards
         title.font = Self.font(large: largeTitle)
+        title.isHidden = isColourCard
+        surfaceTitle.font = Self.surfaceTitleFont(large: largeTitle)
+        surfaceTitle.isHidden = !isColourCard
+        surfaceDetail.isHidden = !isColourCard
+        applyTuning()
+        tiltFraction = Self.tilts[Int(StableHash.of("tilt-" + group.id) % UInt64(Self.tilts.count))]
+        applyTilt()
+
         let photos = group.photos
-        let picks = BentoLayout.crossSection(of: photos.count, count: BentoLayout.maxTiles).map { photos[$0] }
+        if isColourCard {
+            if let choice = Self.colourChoices[group.id] {
+                let byID = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                show(choice.ids.compactMap { byID[$0] }, groupID: group.id)
+                surface.backgroundColor = choice.colour
+            } else {
+                show(BentoLayout.crossSection(of: photos.count, count: Self.colourTiles).map { photos[$0] }, groupID: group.id)
+                surface.backgroundColor = Self.neutralSurface
+                chooseColourfulPhotos(from: photos, groupID: group.id)
+            }
+        } else {
+            surface.backgroundColor = .clear
+            show(BentoLayout.crossSection(of: photos.count, count: BentoLayout.maxTiles).map { photos[$0] }, groupID: group.id)
+        }
+
+        // The count isn't shown on bento cards, but VoiceOver still reads it.
+        let count = photos.count == 1 ? "1 photo" : "\(photos.count.formatted()) photos"
+        let date = photos.first?.date
+        let name = months ? date?.formatted(.dateTime.month(.wide)) ?? group.title : group.title
+        title.text = name
+        surfaceTitle.text = name
+        surfaceDetail.text = months ? date?.formatted(.dateTime.year()) ?? count : count
+        let spoken = months ? date?.formatted(.dateTime.month(.wide).year()) ?? group.title : group.title
+        accessibilityLabel = "\(spoken), \(count)"
+        accessibilityHint = months ? "Show photos from this month" : "Explore this year"
+    }
+
+    /// Lays out and loads `picks` in the card's bento, the first as the feature photo.
+    private func show(_ picks: [Photo], groupID: String) {
+        guard let library else { return }
         shownPhotoIDs = picks.map(\.id)
-        template = BentoLayout.template(photoCount: picks.count, id: group.id)
+        template = BentoLayout.template(photoCount: picks.count, id: groupID)
         while tiles.count < picks.count {
             let tile = PhotoImageView()
             tile.isUserInteractionEnabled = false
@@ -238,20 +384,58 @@ final class PeriodCell: PressableCell {
             let size = tile.bounds.size == .zero ? CGSize(width: 300, height: 300) : tile.bounds.size
             tile.show(photo, library: library, size: CGSize(width: size.width * scale, height: size.height * scale))
         }
+    }
 
-        // The count isn't shown, but VoiceOver still reads it.
-        let count = photos.count == 1 ? "1 photo" : "\(photos.count.formatted()) photos"
-        let date = photos.first?.date
-        title.text = months ? date?.formatted(.dateTime.month(.wide)) ?? group.title : group.title
-        let spoken = months ? date?.formatted(.dateTime.month(.wide).year()) ?? group.title : group.title
-        accessibilityLabel = "\(spoken), \(count)"
-        accessibilityHint = months ? "Show photos from this month" : "Explore this year"
+    /// For a colour card, looks at small copies of photos from across the period, leads with the most
+    /// colourful ones, and fills the card with the feature photo's key colour. Remembered per period.
+    private func chooseColourfulPhotos(from photos: [Photo], groupID: String) {
+        guard let library else { return }
+        cancelColourRequests()
+        let token = UUID()
+        colourToken = token
+        let candidates = BentoLayout.crossSection(of: photos.count, count: Self.colourCandidates).map { photos[$0] }
+        var results: [Int: KeyColour.Analysis] = [:]
+        var remaining = candidates.count
+        for (index, photo) in candidates.enumerated() {
+            var answered = false
+            let request = library.image(for: photo, size: CGSize(width: 48, height: 48)) { [weak self] image, _, failed in
+                // The first copy is enough to judge colour; later, sharper copies of the same photo are ignored.
+                guard !answered, image != nil || failed else { return }
+                answered = true
+                if let image { results[index] = KeyColour.analyse(image) }
+                remaining -= 1
+                guard remaining == 0 else { return }
+                let ranked = results.sorted { $0.value.colourfulness > $1.value.colourfulness }
+                let chosen = ranked.prefix(Self.colourTiles).map { candidates[$0.key] }
+                let picks = chosen.isEmpty ? Array(candidates.prefix(Self.colourTiles)) : chosen
+                let colour = KeyColour.surface(from: ranked.first?.value.colour)
+                Self.colourChoices[groupID] = (picks.map(\.id), colour)
+                guard let self, self.colourToken == token else { return }
+                if picks.map(\.id) != self.shownPhotoIDs {
+                    UIView.transition(with: self.mosaic, duration: Motion.fade, options: .transitionCrossDissolve) {
+                        self.show(picks, groupID: groupID)
+                    }
+                }
+                UIView.animate(withDuration: Motion.fade) { self.surface.backgroundColor = colour }
+            }
+            colourRequests.append(request)
+        }
+    }
+
+    private func cancelColourRequests() {
+        colourToken = UUID()
+        colourRequests.forEach { library?.cancel($0) }
+        colourRequests = []
     }
 }
 
 /// In Months, a large year title that breaks the grid where one year ends and the next begins.
 final class YearHeader: UICollectionReusableView {
     let title = label(font: YearHeader.font, color: .label)
+    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + 2)
+
+    /// Keeps the title lined up with the card titles when the margin is tuned.
+    func applyTuning() { leading.constant = PeriodCell.margin + 2 }
     static let font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 30, weight: .bold), maximumPointSize: 44)
 
     override init(frame: CGRect) {
@@ -262,8 +446,8 @@ final class YearHeader: UICollectionReusableView {
         title.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             // Lines up with the card titles below.
-            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + 2),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -PeriodCell.margin),
+            leading,
+            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
             title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
         ])
     }

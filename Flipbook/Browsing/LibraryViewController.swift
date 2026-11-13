@@ -27,6 +27,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var startAtTop = false
     private var observer: NSObjectProtocol?
     private var autoplayObserver: NSObjectProtocol?
+    private var tuningObserver: NSObjectProtocol?
+    private var showsColourCards = Tuning.colourCards
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
     /// Swiping in from the leading edge goes up a level: all photos to months, months to years.
@@ -70,7 +72,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, autoplayObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, autoplayObserver, tuningObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -113,6 +115,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
+        // Restyles the grid live as values change in the tuning panel (debug builds).
+        tuningObserver = NotificationCenter.default.addObserver(forName: Tuning.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.applyTuning()
+        }
         // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
         autoplayObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.updateMenu()
@@ -270,6 +276,24 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// The menu: the album, then the levels (All photos, Months, Years), then Sort by and View options
     /// for the less often changed settings.
+    /// Applies new `Tune` values to everything on screen: card and tile styling, and the grid's spacing.
+    private func applyTuning() {
+        // Switching card style changes what each card shows and how tall it is, so the grid is rebuilt.
+        if Tuning.colourCards != showsColourCards {
+            showsColourCards = Tuning.colourCards
+            collection.reloadData()
+            return
+        }
+        for cell in collection.visibleCells {
+            (cell as? PeriodCell)?.applyTuning()
+            (cell as? PhotoCell)?.applyTuning()
+        }
+        for header in collection.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader) {
+            (header as? YearHeader)?.applyTuning()
+        }
+        collection.collectionViewLayout.invalidateLayout()
+    }
+
     private func updateMenu() {
         let browse = UIMenu(options: .displayInline, children: [
             UIAction(title: "Photo library", image: UIImage(systemName: "square.grid.3x3"), state: books ? .off : .on) { [weak self] _ in

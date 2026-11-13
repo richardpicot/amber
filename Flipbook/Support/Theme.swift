@@ -4,9 +4,9 @@ import UIKit
 /// into a year or month use one spring, and closing a photo and zooming back out use a slightly quicker one.
 enum Motion {
     /// Going in: a photo growing out of its tile, or a card opening into the next level. No overshoot.
-    static let open: TimeInterval = 0.3
+    static var open: TimeInterval { Tune.openDuration.value }
     /// Coming back out: a photo shrinking into its tile, or a level folding back into its card.
-    static let close: TimeInterval = 0.25
+    static var close: TimeInterval { Tune.closeDuration.value }
     /// Plain fades used in place of movement, such as under Reduce Motion.
     static let fade: TimeInterval = 0.25
 }
