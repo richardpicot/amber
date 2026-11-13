@@ -126,16 +126,16 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         if !hasOpened { hasOpened = true; open() }
     }
 
-    /// Shows or hides the toolbar and status bar. Showing them over a playing video starts the countdown to
-    /// hide them again, as in Photos.
+    /// Shows or hides the toolbar and status bar. A tap is a deliberate choice, so it also cancels any
+    /// countdown: controls brought back over a video stay until tapped away again.
     private func toggleControls() {
         setControls(hidden: !controlsHidden)
-        if !controlsHidden && currentPage?.isPlayingVideo == true { scheduleAutoHide() }
     }
 
     /// The download ring stays either way, so loading is always visible.
     private func setControls(hidden: Bool) {
         autoHide?.cancel()
+        autoHide = nil
         guard hidden != controlsHidden else { return }
         controlsHidden = hidden
         toolbar.accessibilityElementsHidden = controlsHidden
@@ -145,9 +145,9 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         }
     }
 
-    /// Hides the toolbar after a video has played for a few seconds, so it doesn't sit over the picture.
-    /// Cancelled by tapping, changing the sound, moving to another photo or closing. Left alone under
-    /// VoiceOver, where hidden buttons would be hard to find again.
+    /// Hides the toolbar once, after a video has played for a few seconds, so it doesn't sit over the
+    /// picture. Cancelled by tapping, moving to another photo or closing; changing the sound restarts it.
+    /// Left alone under VoiceOver, where hidden buttons would be hard to find again.
     private func scheduleAutoHide() {
         autoHide?.cancel()
         guard !controlsHidden, !UIAccessibility.isVoiceOverRunning else { return }
@@ -314,8 +314,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         VideoSound.isOn.toggle()
         currentPage?.setMuted(!VideoSound.isOn)
         updateSound()
-        // Using the toolbar restarts its countdown rather than hiding it from under the finger.
-        if currentPage?.isPlayingVideo == true { scheduleAutoHide() }
+        // Using the toolbar restarts a running countdown rather than hiding it from under the finger.
+        if autoHide != nil { scheduleAutoHide() }
     }
 
     private func updateSound() {
@@ -356,6 +356,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     private func photoChanged() {
         autoHide?.cancel()
+        autoHide = nil
         updateSound()
         downloadProgress.show(currentPage?.downloadProgress)
         preheatNeighbours()
@@ -519,9 +520,6 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         super.viewDidDisappear(animated)
         video?.stop()
     }
-
-    /// Whether a video on this page is playing on screen.
-    var isPlayingVideo: Bool { photo.isVideo && video?.isPlaying == true && video?.alpha ?? 0 > 0 }
 
     /// The image on screen, for the viewer's closing animation.
     var displayedImage: UIImage? { photoView.imageView.image }
