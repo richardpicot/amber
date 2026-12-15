@@ -16,9 +16,9 @@ groups, products = [], []
 for name, product_type, ext in targets:
     files, sources, resources = [], [], []
     for path in sorted((root / name).rglob('*')):
-        if path.suffix not in ('.swift', '.xcassets', '.xcprivacy') or any(p.suffix == '.xcassets' for p in path.parents): continue
+        if path.suffix not in ('.swift', '.xcassets', '.icon', '.xcprivacy') or any(p.suffix in ('.xcassets', '.icon') for p in path.parents): continue
         rel = str(path.relative_to(root))
-        kind = {'.swift':'sourcecode.swift', '.xcassets':'folder.assetcatalog', '.xcprivacy':'text.xml'}[path.suffix]
+        kind = {'.swift':'sourcecode.swift', '.xcassets':'folder.assetcatalog', '.icon':'folder.iconcomposer.icon', '.xcprivacy':'text.xml'}[path.suffix]
         files.append(obj(rel, f'isa = PBXFileReference; lastKnownFileType = {kind}; path = "{rel}"; sourceTree = SOURCE_ROOT;'))
         ref = obj('build:'+rel, f'isa = PBXBuildFile; fileRef = {uid(rel)};')
         (sources if path.suffix == '.swift' else resources).append(ref)
@@ -31,7 +31,7 @@ for name, product_type, ext in targets:
     for config in ['Debug', 'Release']:
         settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': f'com.flipbook.{"app" if name == "Flipbook" else name.lower()}', 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
         if name == 'Flipbook':
-            settings.update({'INFOPLIST_FILE':'Flipbook/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Flipbook', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
+            settings.update({'INFOPLIST_FILE':'Flipbook/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES':'LiquidAmber', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Amber', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
         elif name == 'FlipbookTests':
             settings.update({'TEST_HOST':'"$(BUILT_PRODUCTS_DIR)/Flipbook.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Flipbook"', 'BUNDLE_LOADER':'"$(TEST_HOST)"'})
         else: settings['TEST_TARGET_NAME'] = 'Flipbook'

@@ -49,10 +49,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
+    /// Where each coarser level was scrolled when a card on it was zoomed into, so zooming back out to it
+    /// returns to the same spot.
+    private var returnOffsets: [Timescale: CGPoint] = [:]
     /// Swiping in from the leading edge goes up a level: all photos to months, months to years.
     private lazy var edgeSwipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped))
-    /// The photo the edge swipe zooms out from, and whether this swipe has already gone up a level.
-    private var edgeAnchor: String?
+    /// Whether this edge swipe has already gone up a level.
     private var edgeSwipeHandled = false
     /// Decided when an edge swipe begins: whether it goes up a level, or rubber-bands because there's none.
     /// Fixed for the whole swipe, since going up a level changes what's above partway through.
@@ -81,13 +83,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// A safety limit on previews playing at once, to spare battery and decoding work. A phone screen
     /// rarely shows more than this many videos at a time.
     private static let maxMotionPreviews = 4
-    /// The photo grid's navigation bar: no background of its own, so the system draws the soft scroll edge
-    /// effect behind the title and glass button as photos pass underneath.
-    private static let photoBarAppearance: UINavigationBarAppearance = {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithTransparentBackground()
-        return appearance
-    }()
     /// The photo grid and its bar. Shown while the library is still loading too, so a fresh launch goes straight
     /// to the real screen and photos fill in, rather than to a separate loading screen.
     private var isPhotoMode: Bool { permission == nil && library.canBrowse && !library.isKnownEmpty }
@@ -115,10 +110,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Flipbook"
-        view.backgroundColor = Palette.paper
+        title = "Amber"
+        // As in Photos, the screen follows the system appearance: white in light mode, black in dark mode.
+        view.backgroundColor = .systemBackground
         navigationItem.backButtonTitle = "Library"
-        collection.backgroundColor = Palette.paper
+        collection.backgroundColor = .systemBackground
         collection.alwaysBounceVertical = true
         // Cells highlight the instant a finger lands, so photos and cards press in on touch down. Scrolling
         // still works: a drag cancels the highlight and the cell springs back.
@@ -179,6 +175,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateMotionPreviews()
+        showWelcomeIfNeeded()
+    }
+
+    /// The first-run screens, shown while iOS hasn't asked for photo access yet: in practice, the first run.
+    /// They appear without animation, as the app's first screen, and fade away once the person has answered;
+    /// if they declined, the screen underneath explains what to do.
+    private func showWelcomeIfNeeded() {
+        guard library.authorization == .notDetermined, presentedViewController == nil else { return }
+        let welcome = Onboarding.make(library: library) { [weak self] in self?.dismiss(animated: true) }
+        present(welcome, animated: false)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -204,13 +210,66 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    /// Scrolls so the photo or card holding `id` sits at the top of the screen, as far as the content allows.
+    /// Scrolls so the photo or card holding `id` sits at the top of the grid, just below the bar, the same
+    /// distance down as the level's first photo or card when the grid opens; as far as the content allows. A
+    /// month in the first row of its year brings the year's title with it.
     private func scrollToTop(of id: String) {
         guard let path = path(for: id), let frame = collection.layoutAttributesForItem(at: path)?.frame else { return }
+        var top = frame.minY
+        if scale == .all {
+            // Photos start one gap down from the top of the grid.
+            top -= masonry.spacing
+        } else if let first = collection.layoutAttributesForItem(at: IndexPath(item: 0, section: path.section))?.frame,
+                  abs(first.minY - frame.minY) < 1,
+                  let header = collection.layoutAttributesForSupplementaryElement(ofKind: UICollectionView.elementKindSectionHeader,
+                                                                                at: IndexPath(item: 0, section: path.section)),
+                  let firstHeader = collection.layoutAttributesForSupplementaryElement(ofKind: UICollectionView.elementKindSectionHeader,
+                                                                                     at: IndexPath(item: 0, section: 0)),
+                  header.frame.height > 0 {
+            // Later year titles have extra room above them, so the title lines up where the first year's sits.
+            top = header.frame.maxY - firstHeader.frame.height
+        }
+        collection.setContentOffset(clampedOffset(top - collection.adjustedContentInset.top - Self.scrollEdgeClearance), animated: false)
+        collection.layoutIfNeeded()
+    }
+
+    /// How far below the bar a card or photo lands, so it's clear of the bar's soft scroll edge, where content
+    /// blurs as it passes underneath. At the start of a level the grid simply sits at the top.
+    private static let scrollEdgeClearance: CGFloat = 16
+
+    /// A scroll position at `y`, kept within the content.
+    private func clampedOffset(_ y: CGFloat) -> CGPoint {
         let insets = collection.adjustedContentInset
-        let top = -insets.top
-        let bottom = max(top, collection.contentSize.height + insets.bottom - collection.bounds.height)
-        collection.setContentOffset(CGPoint(x: 0, y: min(max(frame.minY - insets.top, top), bottom)), animated: false)
+        let highest = -insets.top
+        let lowest = max(highest, collection.contentSize.height + insets.bottom - collection.bounds.height)
+        return CGPoint(x: 0, y: min(max(y, highest), lowest))
+    }
+
+    /// Positions a level that's just been zoomed to. Zooming back out, it returns to where that level was,
+    /// then scrolls only as far as it takes to bring the card holding `anchor` (the photo at the top of the
+    /// screen you came from) fully into view: not at all if you stayed in the month you went into, a little if
+    /// you scrolled into a neighbour. Zooming in, or out to a level with nothing remembered, that card or photo
+    /// goes to the top.
+    private func land(on anchor: String?, returningTo returnOffset: CGPoint?) {
+        guard let anchor else {
+            if let returnOffset { collection.setContentOffset(clampedOffset(returnOffset.y), animated: false) }
+            return
+        }
+        guard let returnOffset, let path = path(for: anchor),
+              let card = collection.layoutAttributesForItem(at: path)?.frame else { scrollToTop(of: anchor); return }
+        let insets = collection.adjustedContentInset
+        let offset = clampedOffset(returnOffset.y)
+        let visibleTop = offset.y + insets.top + Self.scrollEdgeClearance
+        let visibleBottom = offset.y + collection.bounds.height - insets.bottom
+        if card.minY < visibleTop {
+            // Above the remembered spot: it goes to the top, as when zooming in.
+            scrollToTop(of: anchor)
+            return
+        }
+        // Below it: scroll down just far enough to show the whole card, with a gap under it.
+        let below = card.maxY + Self.scrollEdgeClearance - visibleBottom
+        collection.setContentOffset(clampedOffset(offset.y + max(0, below)), animated: false)
+        collection.layoutIfNeeded()
     }
 
     /// Saves the level and the photo at the top of the screen for the next launch. At the start of the grid it
@@ -238,8 +297,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // The rest of the library arriving after the first screenful: same photos at the top, more below.
         let extended = !lastIDs.isEmpty && ids.count > lastIDs.count && ids.starts(with: lastIDs)
         if !library.canBrowse || (changed && !extended && !library.isLoading) {
-            // Access may have been revoked or the visible asset removed while browsing.
-            navigationController?.dismiss(animated: false)
+            // Access may have been revoked or the visible asset removed while browsing. The first-run
+            // screens stay: they're what asks for access.
+            if !(navigationController?.presentedViewController is OnboardingFlow) {
+                navigationController?.dismiss(animated: false)
+            }
             navigationController?.popToRootViewController(animated: false)
         }
         lastIDs = ids
@@ -247,7 +309,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // until a finished read has found nothing.
         let needsPermission = !library.canBrowse || library.isKnownEmpty
         collection.isHidden = needsPermission
-        menuButton.isHidden = needsPermission
         if needsPermission {
             if permission == nil {
                 let controller = PermissionViewController(library: library)
@@ -259,6 +320,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             }
             permission?.update()
             updateChromeStyle()
+            updateMenu()
         } else {
             permission?.willMove(toParent: nil)
             permission?.view.removeFromSuperview()
@@ -267,6 +329,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             // Albums can change without the visible photos changing, so the menu always refreshes.
             if extended { rebuild(keepingPosition: true) }
             else if changed || sections.isEmpty {
+                // A different set of photos: places saved for zooming back out no longer apply.
+                returnOffsets = [:]
                 // Stay on the photo at the top of the screen, unless the person asked for a different set. On
                 // launch, that's the photo they left off at.
                 let restoring = !startAtStart && restoreAnchor != nil
@@ -325,9 +389,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMotionPreviews()
     }
 
-    /// Photo mode gives the navigation bar a clear background over a plain grid, like iOS Photos, and hides
-    /// it while scrolling down through photos, as in News. The permission screen keeps the paper-coloured
-    /// navigation bar from `SceneDelegate`.
+    /// The navigation bar is clear over the page, like iOS Photos (see `AppDelegate`). In photo mode it also
+    /// hides while scrolling down through photos, as in News.
     private func updateChromeStyle() {
         let photoMode = isPhotoMode
         // The system's own bar minimization (iOS 27): scrolling down through all photos tucks the bar away,
@@ -336,33 +399,40 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if #available(iOS 27.0, *) {
             navigationItem.navigationBarMinimization.minimizationBehavior = photoMode && scale == .all ? .onScrollDown : .never
         }
-        navigationItem.standardAppearance = photoMode ? Self.photoBarAppearance : nil
-        navigationItem.scrollEdgeAppearance = photoMode ? Self.photoBarAppearance : nil
         menuButton.image = UIImage(systemName: photoMode ? "line.3.horizontal.decrease" : "ellipsis")
         updateTitle()
         // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
-        let background = photoMode ? UIColor.systemBackground : Palette.paper
-        collection.backgroundColor = background
-        view.backgroundColor = background
         collection.contentInset = .init(top: 0, left: 0, bottom: photoMode ? 8 : 28, right: 0)
     }
 
+    /// The card or photo at the top of the screen. For cards, the first at least half below the bar. For photos,
+    /// the first whose top edge is below the bar: the columns are staggered, so the photo ending a month in one
+    /// column can sit higher than the photo starting the next month in the other, and it shouldn't count as
+    /// where you are.
     private func leadingVisiblePath() -> IndexPath? {
         let visibleTop = collection.contentOffset.y + collection.adjustedContentInset.top
-        return collection.indexPathsForVisibleItems.sorted().first { path in
+        let visible = collection.indexPathsForVisibleItems.sorted()
+        let tolerance = scale == .all ? masonry.spacing : 0
+        return visible.first { path in
             guard let frame = collection.layoutAttributesForItem(at: path)?.frame else { return false }
-            return frame.midY >= visibleTop
-        } ?? collection.indexPathsForVisibleItems.sorted().last
+            return scale == .all ? frame.minY >= visibleTop - tolerance : frame.midY >= visibleTop
+        } ?? visible.first { path in
+            (collection.layoutAttributesForItem(at: path)?.frame.midY ?? 0) >= visibleTop
+        } ?? visible.last
     }
 
-    /// The bar names what's being browsed: "Library", or the selected album. Elsewhere it says "Flipbook".
+    /// The bar names what's being browsed: "Library", or the selected album. Elsewhere it says "Amber".
     private func updateTitle() {
-        navigationItem.title = isPhotoMode ? library.selectedAlbum?.title ?? "Library" : "Flipbook"
+        navigationItem.title = isPhotoMode ? library.selectedAlbum?.title ?? "Library" : "Amber"
     }
 
-    /// The menu: the album, then the levels (All photos, Months, Years), then Sort by and View options
-    /// for the less often changed settings.
     private func updateMenu() {
+        let iconMenu = appIconMenu()
+        menuButton.isHidden = !isPhotoMode && iconMenu == nil
+        guard isPhotoMode else {
+            menuButton.menu = UIMenu(children: [iconMenu].compactMap { $0 })
+            return
+        }
         // Most detailed first. Levels the photos don't span are greyed out.
         let levels = UIMenu(options: .displayInline, children: Timescale.allCases.reversed().map { level in
             UIAction(title: level.title, image: UIImage(systemName: level.symbol),
@@ -380,8 +450,35 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if !motionPreviews { hidden.append(hidden.isEmpty ? "Motion previews off" : "motion previews off") }
         let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
-        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
+        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions, iconMenu].compactMap { $0 })
         menuButton.menu = UIMenu(children: [album, levels, settings])
+    }
+
+    private func appIconMenu() -> UIMenu? {
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons else { return nil }
+        // iOS stores the selection and uses nil for the primary icon.
+        let choices: [(title: String, name: String?)] = [("Amber Horizon", nil), ("Liquid Amber", "LiquidAmber")]
+        let current = app.alternateIconName
+        let actions = choices.map { choice in
+            let preview = UIImage(named: (choice.name ?? "AppIcon") + "Preview")?.withRenderingMode(.alwaysOriginal)
+            return UIAction(title: choice.title, image: preview, state: current == choice.name ? .on : .off) { [weak self] _ in
+                guard app.alternateIconName != choice.name else { return }
+                Task { @MainActor [weak self] in
+                    do {
+                        try await app.setAlternateIconName(choice.name)
+                    } catch {
+                        let alert = UIAlertController(title: "Couldn’t change the app icon",
+                                                      message: error.localizedDescription, preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: "OK", style: .default))
+                        self?.present(alert, animated: true)
+                    }
+                    self?.updateMenu()
+                }
+            }
+        }
+        return UIMenu(title: "App icon", subtitle: choices.first { $0.name == current }?.title,
+                      image: UIImage(systemName: "app.dashed"), options: .singleSelection, children: actions)
     }
 
     /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
@@ -520,8 +617,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    /// Goes up one level once the swipe has travelled a short way in from the edge, zooming out from the
-    /// photo or card beside the finger, as a pinch in does. One level per swipe.
+    /// Goes up one level once the swipe has travelled a short way in from the edge, zooming out to the card
+    /// holding the photo at the top of the screen. One level per swipe.
     @objc private func edgeSwiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
         let up = Timescale(rawValue: scale.rawValue - 1).flatMap { isAvailable($0) ? $0 : nil }
         // With no level above (Years, or an album that doesn't span enough), the screen follows the finger with
@@ -531,16 +628,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         switch gesture.state {
         case .began:
             edgeSwipeHandled = false
-            // The tile in the column nearest the edge, level with the finger.
-            let point = gesture.location(in: collection)
-            let inset: CGFloat = 40
-            let probe = CGPoint(x: gesture.edges == .left ? inset : collection.bounds.width - inset, y: point.y)
-            edgeAnchor = collection.indexPathForItem(at: probe).flatMap { sections[$0.section].items[$0.item].photo?.id } ?? visibleAnchor()
         case .changed:
             let travel = abs(gesture.translation(in: view).x)
             guard !edgeSwipeHandled, travel > 40, let up else { return }
             edgeSwipeHandled = true
-            zoom(to: up, anchor: edgeAnchor)
+            zoom(to: up, anchor: nil)
         default:
             break
         }
@@ -655,18 +747,26 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Zooming in, the card you're entering grows to fill the screen while the level inside it settles into
     /// place from the card's size. Zooming out, the whole screen shrinks into the card it belongs to on the
     /// coarser level. The old level is a snapshot and the new level is the live grid; both move by the same
-    /// mapping between the card and the screen, so they stay lined up throughout. The card is the one holding
-    /// `anchor`: the photo under a pinch, a tapped card's photo, or the first visible photo.
-    /// Reduce Motion swaps levels without the zoom.
+    /// mapping between the card and the screen, so they stay lined up throughout.
+    ///
+    /// Either way, the new level lands just below the bar, as it does when it opens. Zooming in, `anchor` is
+    /// the first photo of the card being entered (a tapped card, or the one under a pinch), so the level starts
+    /// at that year's first month or that month's first photo. Zooming out, it's the photo at the top of the
+    /// screen, so the card it belongs to sits at the top: back where you were. Reduce Motion swaps levels
+    /// without the zoom.
     private func zoom(to level: Timescale, anchor: String?) {
         guard level != scale else { return }
+        let zoomingIn = level.rawValue > scale.rawValue
+        let anchor = zoomingIn ? anchor : visibleAnchor() ?? anchor
+        if zoomingIn { returnOffsets[scale] = collection.contentOffset }
+        let returnOffset = zoomingIn ? nil : returnOffsets.removeValue(forKey: level)
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !isZooming,
               let snapshot = collection.snapshotView(afterScreenUpdates: false) else {
             scale = level
             rebuild(anchor: anchor)
+            land(on: anchor, returningTo: returnOffset)
             return
         }
-        let zoomingIn = level.rawValue > scale.rawValue
         let screen = visibleArea()
         // Zooming in, the card is on the level being left; zooming out, it's on the level arriving.
         let cardBefore = zoomingIn ? anchor.flatMap(cardFrame(for:)) : nil
@@ -674,7 +774,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         view.insertSubview(snapshot, aboveSubview: collection)
         scale = level
         rebuild(anchor: anchor)
-        if let anchor { centre(on: anchor) }
+        land(on: anchor, returningTo: returnOffset)
         let cardAfter = zoomingIn ? nil : anchor.flatMap(cardFrame(for:))
 
         // Without a card to follow, zoom about the middle of the screen.
@@ -708,15 +808,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func visibleArea() -> CGRect {
         collection.frame.inset(by: UIEdgeInsets(top: collection.adjustedContentInset.top, left: 0,
                                                 bottom: collection.adjustedContentInset.bottom, right: 0))
-    }
-
-    /// Scrolls so the card or photo holding `id` sits in the middle of the screen, as far as the content allows,
-    /// so zooms open from and close into the centre.
-    private func centre(on id: String) {
-        guard let path = path(for: id) else { return }
-        collection.layoutIfNeeded()
-        collection.scrollToItem(at: path, at: .centeredVertically, animated: false)
-        collection.layoutIfNeeded()
     }
 
     /// Where the card or tile holding a photo sits on screen, in this view's coordinates. For a year or month
@@ -793,9 +884,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
         switch sections[indexPath.section].items[indexPath.item] {
         case .period(let group):
-            // Zoom into this card, landing on its feature photo.
-            let feature = (collectionView.cellForItem(at: indexPath) as? PeriodCell)?.shownPhotoIDs.first
-            zoom(to: scale == .years ? .months : .all, anchor: feature ?? group.photos.first?.id)
+            // Zoom into this card, starting at its first month or first photo.
+            zoom(to: scale == .years ? .months : .all, anchor: group.photos.first?.id)
         case .photo(let photo):
             // The tile's thumbnail is already loaded and sharper than PhotoKit's quick first image.
             let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image

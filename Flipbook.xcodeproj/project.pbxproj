@@ -12,10 +12,14 @@
 		1BFA90FAF6885E088A27048B /* Flipbook/Viewer/PhotoViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ADEA0CE1233376494127DE2 /* Flipbook/Viewer/PhotoViewerController.swift */; };
 		1EB7A10BFBBD52BE77D3CE52 /* FlipbookTests/PhotoOrganizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */; };
 		385630B7862C74E1143CD5A2 /* Flipbook/Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */; };
+		B6B1F2BE1A9017B495DD05AE /* Flipbook/Resources/AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3C9E8506EE6BCB9C511573CC /* Flipbook/Resources/AppIcon.icon */; };
+		8E8DC808601D2EAB43C26064 /* Flipbook/Resources/LiquidAmber.icon in Resources */ = {isa = PBXBuildFile; fileRef = D3D39A5D68A6AE1AC286D1B3 /* Flipbook/Resources/LiquidAmber.icon */; };
 		43DE9E008393651E1A47D382 /* Flipbook/Library/PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */; };
 		49C7BF7ACB6480DCCA435C15 /* Flipbook/App/AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */; };
 		8825359FDF1809F1C9D93F90 /* Flipbook/Browsing/LibraryCells.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */; };
 		8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */; };
+		C610782AB4834DC7B8BDA297 /* Flipbook/App/PhotoFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */; };
+		0B47A4533F4947FFAE448F5C /* Flipbook/App/Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */; };
 		B8375D70269DF4CE9C7FE92D /* Flipbook/Library/PhotoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */; };
 		C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* Flipbook/Browsing/MasonryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* Flipbook/Browsing/MasonryLayout.swift */; };
@@ -45,11 +49,15 @@
 /* Begin PBXFileReference section */
 		03A3E1B6A11428C9F76971AC /* FlipbookUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FlipbookUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Flipbook/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		3C9E8506EE6BCB9C511573CC /* Flipbook/Resources/AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Flipbook/Resources/AppIcon.icon; sourceTree = SOURCE_ROOT; };
+		D3D39A5D68A6AE1AC286D1B3 /* Flipbook/Resources/LiquidAmber.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Flipbook/Resources/LiquidAmber.icon; sourceTree = SOURCE_ROOT; };
 		12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoLibrary.swift; sourceTree = SOURCE_ROOT; };
 		1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Support/Theme.swift; sourceTree = SOURCE_ROOT; };
 		27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlipbookTests/PhotoOrganizationTests.swift; sourceTree = SOURCE_ROOT; };
 		2FD35056E320F9B94F96A4F7 /* FlipbookUITests/BrowsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlipbookUITests/BrowsingTests.swift; sourceTree = SOURCE_ROOT; };
 		3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PermissionViewController.swift; sourceTree = SOURCE_ROOT; };
+		3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PhotoFanView.swift; sourceTree = SOURCE_ROOT; };
+		CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/Onboarding.swift; sourceTree = SOURCE_ROOT; };
 		463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoModels.swift; sourceTree = SOURCE_ROOT; };
 		5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/AppDelegate.swift; sourceTree = SOURCE_ROOT; };
 		8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/LibraryCells.swift; sourceTree = SOURCE_ROOT; };
@@ -94,6 +102,8 @@
 			children = (
 				5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */,
 				3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */,
+				3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */,
+				CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */,
 				8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */,
 				FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */,
 				B2C3D4E5F60718293A4B5C6D /* Flipbook/Browsing/MasonryLayout.swift */,
@@ -103,6 +113,8 @@
 				12A785CA73B3634844B4273A /* Flipbook/Library/PhotoLibrary.swift */,
 				463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */,
 				09494025474C6EC9B4A7B5E4 /* Flipbook/Resources/Assets.xcassets */,
+				3C9E8506EE6BCB9C511573CC /* Flipbook/Resources/AppIcon.icon */,
+				D3D39A5D68A6AE1AC286D1B3 /* Flipbook/Resources/LiquidAmber.icon */,
 				BA2649DF489B009797F8F50C /* Flipbook/Resources/PrivacyInfo.xcprivacy */,
 				1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */,
 				8ADEA0CE1233376494127DE2 /* Flipbook/Viewer/PhotoViewerController.swift */,
@@ -244,6 +256,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				385630B7862C74E1143CD5A2 /* Flipbook/Resources/Assets.xcassets in Resources */,
+				B6B1F2BE1A9017B495DD05AE /* Flipbook/Resources/AppIcon.icon in Resources */,
+				8E8DC808601D2EAB43C26064 /* Flipbook/Resources/LiquidAmber.icon in Resources */,
 				0C90CA141A984117C1AFF53A /* Flipbook/Resources/PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -280,6 +294,8 @@
 			files = (
 				49C7BF7ACB6480DCCA435C15 /* Flipbook/App/AppDelegate.swift in Sources */,
 				8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */,
+				C610782AB4834DC7B8BDA297 /* Flipbook/App/PhotoFanView.swift in Sources */,
+				0B47A4533F4947FFAE448F5C /* Flipbook/App/Onboarding.swift in Sources */,
 				8825359FDF1809F1C9D93F90 /* Flipbook/Browsing/LibraryCells.swift in Sources */,
 				C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* Flipbook/Browsing/MasonryLayout.swift in Sources */,
@@ -328,13 +344,14 @@
 		4B2D368BD572843728400D97 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = LiquidAmber;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 36P4XTQEHP;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Flipbook/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Flipbook;
+				INFOPLIST_KEY_CFBundleDisplayName = Amber;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.app;
@@ -422,13 +439,14 @@
 		E1EE61E2AA04AF9DB61B93BE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = LiquidAmber;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 36P4XTQEHP;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Flipbook/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Flipbook;
+				INFOPLIST_KEY_CFBundleDisplayName = Amber;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.flipbook.app;

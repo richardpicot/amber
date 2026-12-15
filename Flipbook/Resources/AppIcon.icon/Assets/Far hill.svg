@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="outline"><path transform="translate(512 512) scale(0.975) translate(-512 -512)" d="M157 504 C157 403 210 306 285 282 C330 266 364 279 406 273 C462 267 484 234 532 213 C594 185 649 188 707 213 C802 253 865 338 865 438 C865 517 826 581 780 662 C734 744 695 802 611 834 C542 861 470 853 409 821 C370 800 343 777 305 748 C218 682 157 610 157 504 Z"/></clipPath>
+    <linearGradient id="slope" gradientUnits="userSpaceOnUse" x1="673" y1="516" x2="747" y2="736">
+      <stop offset="0" stop-color="#FFF4A0" stop-opacity="1"/>
+      <stop offset="0.15" stop-color="#FFA708" stop-opacity="1"/>
+      <stop offset="0.45" stop-color="#FF7D04" stop-opacity="0.97"/>
+      <stop offset="0.83" stop-color="#B93900" stop-opacity="0.97"/>
+      <stop offset="1" stop-color="#FB6802" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="352" y1="620" x2="814" y2="538">
+      <stop offset="0" stop-color="#FFF3B3" stop-opacity="0"/>
+      <stop offset="0.4" stop-color="#FFFFD1" stop-opacity="1"/>
+      <stop offset="0.76" stop-color="#FFFFEE" stop-opacity="0.87"/>
+      <stop offset="1" stop-color="#FFEAAA" stop-opacity="0.15"/>
+    </linearGradient>
+    <radialGradient id="rim" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(679 515) rotate(-4) scale(236 64)">
+      <stop offset="0" stop-color="#FFFABD" stop-opacity="0.82"/>
+      <stop offset="0.43" stop-color="#FFB528" stop-opacity="0.37"/>
+      <stop offset="1" stop-color="#FF8700" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#outline)">
+  <path d="M145 651 C228 647 331 679 446 612 C539 558 609 494 729 524 C796 541 826 570 888 615 L911 923 H121 Z" fill="url(#slope)"/>
+  <path d="M145 651 C228 647 331 679 446 612 C539 558 609 494 729 524 C796 541 826 570 888 615 L911 923 H121 Z" fill="url(#rim)"/>
+    <path d="M145 651 C228 647 331 679 446 612 C539 558 609 494 729 524 C796 541 826 570 888 615" fill="none" stroke="url(#edge)" stroke-width="5"/>
+  </g>
+</svg>

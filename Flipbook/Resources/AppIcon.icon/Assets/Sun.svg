@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="daylight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(618 425) rotate(0) scale(188 188)">
+      <stop offset="0" stop-color="#FFFFDF" stop-opacity="1"/>
+      <stop offset="0.37" stop-color="#FFF8AC" stop-opacity="0.75"/>
+      <stop offset="0.55" stop-color="#FFF190" stop-opacity="0.44"/>
+      <stop offset="0.78" stop-color="#FFF07E" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#FFFFB0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(606 411) rotate(0) scale(85 85)">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="0.69" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="1" stop-color="#FFFFD8" stop-opacity="1"/>
+    </radialGradient>
+    <clipPath id="outline"><path d="M157 504 C157 403 210 306 285 282 C330 266 364 279 406 273 C462 267 484 234 532 213 C594 185 649 188 707 213 C802 253 865 338 865 438 C865 517 826 581 780 662 C734 744 695 802 611 834 C542 861 470 853 409 821 C370 800 343 777 305 748 C218 682 157 610 157 504 Z"/></clipPath>
+  </defs>
+  <circle cx="618" cy="425" r="188" fill="url(#daylight)" clip-path="url(#outline)"/>
+  <circle cx="618" cy="425" r="72" fill="url(#sun)"/>
+</svg>

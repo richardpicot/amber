@@ -12,12 +12,19 @@ enum Motion {
 }
 
 enum Palette {
-    static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.10, green: 0.11, blue: 0.10, alpha: 1) : UIColor(red: 0.975, green: 0.965, blue: 0.94, alpha: 1) }
     static let ink = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.94, alpha: 1) : UIColor(red: 0.15, green: 0.22, blue: 0.19, alpha: 1) }
     static let secondary = UIColor.secondaryLabel
     /// Behind a photo still loading: a faint fill, so a tile arriving late fades in rather than flashing grey.
     static let placeholder = UIColor.tertiarySystemFill
-
+    static let accent = UIColor.systemOrange
+    static let onAccent = UIColor.black
+    /// A deeper orange keeps the welcome title and symbols legible on white.
+    static let accentForeground = UIColor { traits in
+        if traits.userInterfaceStyle == .dark { return UIColor.systemOrange.resolvedColor(with: traits) }
+        return traits.accessibilityContrast == .high
+            ? UIColor(red: 0.71, green: 0.29, blue: 0, alpha: 1)
+            : UIColor(red: 0.89, green: 0.41, blue: 0, alpha: 1)
+    }
 }
 
 /// The app's typeface: SF Rounded, the rounded design of the system font. Every font comes from here.

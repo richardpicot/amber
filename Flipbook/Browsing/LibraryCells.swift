@@ -266,8 +266,6 @@ final class PeriodCell: PressableCell {
     override var pressedViews: [UIView] { [card, shadow] }
     private var tiles: [PhotoImageView] = []
     private var template: [CGRect] = []
-    /// The photos on the card, in tile order: the first is the feature photo.
-    private(set) var shownPhotoIDs: [String] = []
     /// The name under the card.
     private let title = label(font: PeriodCell.titleFont, color: .label)
     private static let titleFont = Typeface.rounded(17, weight: .semibold, scalingLike: .headline, maximum: 26)
@@ -402,7 +400,6 @@ final class PeriodCell: PressableCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         tiles.forEach { $0.reset() }
-        shownPhotoIDs = []
     }
 
     /// Shows a year, or with `months`, a month, as a card of photos from across it.
@@ -428,7 +425,6 @@ final class PeriodCell: PressableCell {
     /// Lays out and loads `picks` in the card's bento, the first as the feature photo.
     private func show(_ picks: [Photo], groupID: String) {
         guard let library else { return }
-        shownPhotoIDs = picks.map(\.id)
         template = BentoLayout.template(photoCount: picks.count, id: groupID)
         while tiles.count < picks.count {
             let tile = PhotoImageView()

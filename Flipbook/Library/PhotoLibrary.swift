@@ -77,10 +77,19 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         super.init()
         AutomaticDownloads.start()
         Self.clearLivePhotoVideos()
-        PHPhotoLibrary.shared().register(self)
+        observeChangesIfAllowed()
     }
 
-    deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
+    deinit { if isObserving { PHPhotoLibrary.shared().unregisterChangeObserver(self) } }
+
+    /// Listens for library changes once access is granted. Registering any earlier makes iOS show its access
+    /// prompt straight away, before the welcome sheet has explained why.
+    private func observeChangesIfAllowed() {
+        guard canBrowse, !isObserving else { return }
+        PHPhotoLibrary.shared().register(self)
+        isObserving = true
+    }
+    private var isObserving = false
 
     /// Starts the first read of the library, called as the first screen loads so photos are on their way
     /// before anything is drawn. With `progressive`, the first screenful is handed over before the rest;
@@ -92,10 +101,15 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         if canBrowse && !hasLoaded && !isLoading { reload() }
     }
 
-    func requestAccess() {
+    /// Shows iOS's photo access prompt. `completion` runs on the main thread once the person has answered, or
+    /// straight away if they already have.
+    func requestAccess(completion: (() -> Void)? = nil) {
         // PhotoKit has no read-only access level. Read-only is enforced by this app's API and UI.
         PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
-            DispatchQueue.main.async { self?.refreshAuthorization() }
+            DispatchQueue.main.async {
+                self?.refreshAuthorization()
+                completion?()
+            }
         }
     }
 
@@ -103,6 +117,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         dispatchPrecondition(condition: .onQueue(.main))
         let previous = authorization
         authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        observeChangesIfAllowed()
         if canBrowse {
             // Becoming active at launch finds the first read already running, so it isn't restarted.
             if previous != authorization || (!hasLoaded && !isLoading) { reload() }

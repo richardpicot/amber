@@ -23,10 +23,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let root = LibraryViewController(library: library)
         let navigation = UINavigationController(rootViewController: root)
         let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = Palette.paper
-        appearance.shadowColor = .clear
-        appearance.titleTextAttributes = [.foregroundColor: Palette.ink, .font: Typeface.rounded(17, weight: .semibold)]
+        // Clear over the page, as in Photos, so the system draws its soft scroll edge behind the title and glass
+        // button as photos pass underneath. The title is in the app's typeface.
+        appearance.configureWithTransparentBackground()
+        appearance.titleTextAttributes = [.foregroundColor: UIColor.label, .font: Typeface.rounded(17, weight: .semibold)]
         navigation.navigationBar.standardAppearance = appearance
         navigation.navigationBar.scrollEdgeAppearance = appearance
         window.rootViewController = navigation
