@@ -2,7 +2,7 @@ import UIKit
 
 /// The first run: a welcome that says what Amber is, then a page that asks for photo access. It takes over
 /// the whole screen while iOS hasn't asked for access yet, since there's nothing else to show until the person
-/// has answered, then fades away. Modelled on Bottle Cap's welcome.
+/// has answered, then fades away.
 enum Onboarding {
     static func make(library: PhotoLibrary, onFinish: @escaping () -> Void) -> UIViewController {
         let navigation = OnboardingFlow(rootViewController: WelcomeViewController(library: library, onFinish: onFinish))
@@ -59,15 +59,18 @@ class OnboardingPage: UIViewController {
             content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -margin),
             content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin),
             content.topAnchor.constraint(greaterThanOrEqualTo: scroll.contentLayoutGuide.topAnchor, constant: 8),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
+            content.bottomAnchor.constraint(lessThanOrEqualTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
         ]
         if centresContent {
-            // Centred when it fits; when text is very large, it scrolls from the top instead.
-            let centring = content.centerYAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerYAnchor)
-            centring.priority = .defaultHigh
-            constraints.append(centring)
+            // Centre within the scrollable content so large text can scroll independently of the frame.
+            let page = scroll.contentLayoutGuide
+            let fits = page.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+            fits.priority = .defaultLow
+            constraints.append(fits)
+            constraints.append(content.centerYAnchor.constraint(equalTo: page.centerYAnchor))
         } else {
             constraints.append(content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 8))
+            constraints.append(content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8))
         }
         NSLayoutConstraint.activate(constraints)
     }
@@ -115,69 +118,57 @@ class OnboardingPage: UIViewController {
     static let viewOnlyNote = "Amber can only look. It can’t delete, edit, favourite or share anything."
 }
 
-/// What Amber is, in three points, under the app icon.
+/// The first page introduces view-only browsing before we ask for photo access.
 final class WelcomeViewController: OnboardingPage {
     private let library: PhotoLibrary
     private let onFinish: () -> Void
+    private let icon = AppIconView(size: 98)
+    private var hasAppeared = false
 
     init(library: PhotoLibrary, onFinish: @escaping () -> Void) {
         self.library = library
         self.onFinish = onFinish
         super.init(nibName: nil, bundle: nil)
+        centresContent = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let icon = AppIconView(size: 104)
+        // A slight tint separates the white icon from the canvas without a heavy shadow.
+        view.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .black : UIColor(red: 0.965, green: 0.976, blue: 0.973, alpha: 1)
+        }
+        content.spacing = 10
         content.addArrangedSubview(icon)
-        let title = label(font: Typeface.rounded(40, weight: .bold, scalingLike: .largeTitle, maximum: 56), color: .label)
+        content.setCustomSpacing(76, after: icon)
+
+        let title = label("Welcome to Amber", font: Typeface.rounded(24, weight: .bold, scalingLike: .title2), color: .label)
         title.textAlignment = .center
         title.accessibilityTraits = .header
-        let text = NSMutableAttributedString(string: "Welcome to\n")
-        text.append(NSAttributedString(string: "Amber", attributes: [.foregroundColor: Palette.accentForeground]))
-        title.attributedText = text
         content.addArrangedSubview(title)
-        content.setCustomSpacing(32, after: title)
 
-        let features = UIStackView(arrangedSubviews: [
-            Self.feature(symbol: "square.grid.2x2.fill", title: "Years, months and moments",
-                         detail: "Pinch or tap to zoom from years to months to every photo."),
-            Self.feature(symbol: "hand.raised.fill", title: "Made for little hands",
-                         detail: "There’s no delete, edit or share, so nothing can be changed by accident."),
-            Self.feature(symbol: "lock.fill", title: "Private by design",
-                         detail: "Amber only shows your photos. It uploads nothing and has no tracking."),
-        ])
-        features.axis = .vertical
-        features.spacing = 20
-        content.addArrangedSubview(features)
-        features.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        let description = label("Let little ones explore your photos without changing or sharing them.",
+                                font: Typeface.rounded(.body), color: .secondaryLabel)
+        description.textAlignment = .center
+        content.addArrangedSubview(description)
+        description.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
 
-        footer.addArrangedSubview(Self.primaryButton("Continue") { [weak self] in
+        let start = Self.primaryButton("Get Started") { [weak self] in
             guard let self else { return }
             self.navigationController?.pushViewController(PhotoAccessViewController(library: self.library, onFinish: self.onFinish), animated: true)
-        })
+        }
+        start.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
+        footer.isLayoutMarginsRelativeArrangement = true
+        footer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 24, trailing: 6)
+        footer.addArrangedSubview(start)
     }
 
-    /// A symbol beside a bold line and a sentence. VoiceOver reads the row as one item.
-    private static func feature(symbol: String, title: String, detail: String) -> UIView {
-        let image = UIImageView(image: UIImage(systemName: symbol))
-        image.preferredSymbolConfiguration = .init(font: Typeface.rounded(.title2), scale: .large)
-        image.tintColor = Palette.accentForeground
-        image.contentMode = .center
-        image.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([image.widthAnchor.constraint(equalToConstant: 40), image.heightAnchor.constraint(equalToConstant: 40)])
-        let heading = label(title, font: Typeface.rounded(.body, weight: .semibold), color: .label)
-        let body = label(detail, font: Typeface.rounded(.body), color: .secondaryLabel)
-        let text = UIStackView(arrangedSubviews: [heading, body])
-        text.axis = .vertical
-        text.spacing = 2
-        let row = UIStackView(arrangedSubviews: [image, text])
-        row.alignment = .top
-        row.spacing = 16
-        row.isAccessibilityElement = true
-        row.accessibilityLabel = "\(title). \(detail)"
-        return row
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !hasAppeared else { return }
+        hasAppeared = true
+        if !UIAccessibility.isReduceMotionEnabled { icon.glow() }
     }
 }
 
@@ -223,7 +214,7 @@ final class PhotoAccessViewController: OnboardingPage {
 
 /// The app icon, with soft stacked shadows so it sits above the page as on the Home Screen.
 private final class AppIconView: UIView {
-    private let shadows = [(0.1, 4.0, 4.0), (0.1, 7.0, 14.0), (0.05, 9.5, 32.0)].map { opacity, radius, y in
+    private let shadows = [(0.05, 4.0, 3.0), (0.06, 12.0, 16.0)].map { opacity, radius, y in
         let layer = CALayer()
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = Float(opacity)
@@ -249,6 +240,29 @@ private final class AppIconView: UIView {
         isAccessibilityElement = false
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Briefly warm the light around the sun, leaving the artwork and its shadows still.
+    func glow() {
+        let light = CAGradientLayer()
+        light.type = .radial
+        light.bounds = CGRect(x: 0, y: 0, width: size * 0.5, height: size * 0.5)
+        light.position = CGPoint(x: size * 0.612, y: size * 0.32)
+        light.startPoint = CGPoint(x: 0.5, y: 0.5)
+        light.endPoint = CGPoint(x: 1, y: 1)
+        let sunlight = UIColor(red: 1, green: 0.98, blue: 0.8, alpha: 1)
+        light.colors = [UIColor.white.cgColor, sunlight.cgColor, sunlight.withAlphaComponent(0).cgColor]
+        light.locations = [0, 0.3, 1]
+        light.opacity = 0
+        image.layer.addSublayer(light)
+
+        let glow = CABasicAnimation(keyPath: "opacity")
+        glow.fromValue = 0
+        glow.toValue = 0.55
+        glow.duration = 0.85
+        glow.autoreverses = true
+        glow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        light.add(glow, forKey: "sunlight")
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
