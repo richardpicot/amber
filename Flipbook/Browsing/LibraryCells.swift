@@ -54,12 +54,14 @@ class PressableCell: UICollectionViewCell {
 
 extension CALayer {
     /// The soft, wide shadow under photos and cards: low opacity with a large blur, so they lift slightly off
-    /// the page. Pair with a `shadowPath` matching the shape, which saves working it out from the pixels.
-    func applySoftShadow() {
+    /// the page. Light, since `AmbientGlow` adds the photo's own colour to it. Pair with a `shadowPath`
+    /// matching the shape, which saves working it out from the pixels.
+    @MainActor func applySoftShadow() {
+        let values = ShadowStyle.values
         shadowColor = UIColor.black.cgColor
-        shadowOpacity = 0.12
-        shadowRadius = 18
-        shadowOffset = CGSize(width: 0, height: 8)
+        shadowOpacity = Float(values.softOpacity)
+        shadowRadius = values.softRadius
+        shadowOffset = CGSize(width: 0, height: values.softOffset)
     }
 }
 
@@ -79,17 +81,13 @@ enum PhotoOutline {
 /// show on a dark page, so dark mode keeps only the ring, in the tertiary background colour. In light mode, pressing
 /// darkens them by a third. Each is its own layer, since a layer casts only one shadow. The layers have no
 /// content, so only their shadows draw.
-final class EdgeShadow {
+@MainActor final class EdgeShadow {
     private let ring = CALayer()
     private let near = CALayer()
     private let far = CALayer()
-    /// Each shadow's opacity at rest in light mode.
-    private static let ringOpacity: Float = 0.1, nearOpacity: Float = 0.04, farOpacity: Float = 0.08
     /// The ring's colour in dark mode: the tertiary system background, a step lighter than the card's own grey,
     /// so the edge shows against both the card and the black page.
     private static let darkRing = UIColor.tertiarySystemBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
-    /// How much darker the shadows get while pressed.
-    private static let pressedFactor: Float = 4 / 3
     /// Whether the hairline ring is drawn. Photo tiles leave it out: their outline already marks the edge.
     private let showsRing: Bool
 
@@ -97,11 +95,17 @@ final class EdgeShadow {
         self.showsRing = showsRing
         ring.shadowRadius = 0
         ring.shadowOffset = .zero
-        near.shadowRadius = 5
-        near.shadowOffset = CGSize(width: 0, height: 5)
-        far.shadowRadius = 12.5
-        far.shadowOffset = CGSize(width: 0, height: 15)
         for layer in [ring, near, far] { layer.shadowColor = UIColor.black.cgColor }
+        applyValues()
+    }
+
+    /// Sets the blur and offset of each shadow from `ShadowStyle`. Opacities are set by `style`.
+    func applyValues() {
+        let values = ShadowStyle.values
+        near.shadowRadius = values.nearRadius
+        near.shadowOffset = CGSize(width: 0, height: values.nearOffset)
+        far.shadowRadius = values.farRadius
+        far.shadowOffset = CGSize(width: 0, height: values.farOffset)
     }
 
     /// Adds the layers to the back of `host`, so they sit under its other content.
@@ -124,7 +128,8 @@ final class EdgeShadow {
     }
 
     func style(dark: Bool, pressed: Bool) {
-        let strength: Float = pressed ? Self.pressedFactor : 1
+        let values = ShadowStyle.values
+        let strength = Float(pressed ? values.pressedFactor : 1)
         if dark {
             // A shadow's strength is set by its opacity, so the colour's own transparency goes there.
             var alpha: CGFloat = 0
@@ -133,10 +138,10 @@ final class EdgeShadow {
             ring.shadowOpacity = Float(alpha)
         } else {
             ring.shadowColor = UIColor.black.cgColor
-            ring.shadowOpacity = strength * Self.ringOpacity
+            ring.shadowOpacity = strength * Float(values.ringOpacity)
         }
-        near.shadowOpacity = dark ? 0 : strength * Self.nearOpacity
-        far.shadowOpacity = dark ? 0 : strength * Self.farOpacity
+        near.shadowOpacity = dark ? 0 : strength * Float(values.nearOpacity)
+        far.shadowOpacity = dark ? 0 : strength * Float(values.farOpacity)
     }
 }
 
@@ -157,10 +162,15 @@ final class PhotoCell: PressableCell {
     private static let radius: CGFloat = 6
     /// No ring on photo tiles: the outline inside their edge already defines it.
     private let edge = EdgeShadow(showsRing: false)
+    /// The photo's colours, blurred, peeking out below it like a coloured shadow.
+    private let glow = UIImageView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         edge.install(in: contentView.layer)
+        glow.isUserInteractionEnabled = false
+        contentView.addSubview(glow)
+        photoView.onImage = { [weak self] image in self?.updateGlow(with: image) }
         // The outline is the clip's border, which draws over the photo, video and badge inside it.
         clip.layer.borderWidth = PhotoOutline.width
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PhotoCell, _: UITraitCollection) in cell.styleEdges() }
@@ -210,8 +220,29 @@ final class PhotoCell: PressableCell {
         let size = Self.shadeSize
         shade.frame = CGRect(x: contentView.bounds.maxX - size, y: 0, width: size, height: size)
         contentView.layer.shadowPath = UIBezierPath(roundedRect: contentView.bounds, cornerRadius: Self.radius).cgPath
+        glow.frame = AmbientGlow.frame(around: contentView.bounds)
         CATransaction.commit()
         edge.layout(in: contentView.bounds, cornerRadius: Self.radius)
+    }
+
+    /// Picks up new shadow values from the debug panel.
+    func shadowStyleChanged() {
+        contentView.layer.applySoftShadow()
+        edge.applyValues()
+        styleEdges()
+        setNeedsLayout()
+        if let image = photoView.imageView.image { updateGlow(with: image) }
+    }
+
+    private func updateGlow(with image: UIImage) {
+        guard let id = photoView.representedID else { return }
+        let size = contentView.bounds.size
+        var cached = true
+        AmbientGlow.make(key: id, size: size, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
+            guard let self, self.photoView.representedID == id else { return }
+            AmbientGlow.show(glow, in: self.glow, fading: !cached)
+        }
+        cached = false
     }
 
     override func pressChanged() { styleEdges() }
@@ -220,10 +251,16 @@ final class PhotoCell: PressableCell {
     private func styleEdges() {
         clip.layer.borderColor = PhotoOutline.colour(for: traitCollection)
         edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
+        glow.alpha = AmbientGlow.opacity(for: traitCollection)
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        glow.image = nil
+        // Cheap, and picks up any values changed in the debug panel while this cell was off screen.
+        contentView.layer.applySoftShadow()
+        edge.applyValues()
+        styleEdges()
         photoView.reset()
         motion.stop()
         showBadge(for: nil)
@@ -262,8 +299,12 @@ final class PeriodCell: PressableCell {
     private let sheenLine = CAShapeLayer()
     /// The sheen's white at the top and bottom of the card.
     private static let sheenTop: CGFloat = 0.18, sheenBottom: CGFloat = 0.06
-    /// Only the card and its shadow press in; the title underneath stays put.
-    override var pressedViews: [UIView] { [card, shadow] }
+    /// The card's photos, blurred, peeking out below it like a coloured shadow.
+    private let glow = UIImageView()
+    private var glowKey: String?
+    private var glowPending = false
+    /// Only the card and its shadows press in; the title underneath stays put.
+    override var pressedViews: [UIView] { [card, shadow, glow] }
     private var tiles: [PhotoImageView] = []
     private var template: [CGRect] = []
     /// The name under the card.
@@ -329,6 +370,8 @@ final class PeriodCell: PressableCell {
         card.layer.addSublayer(sheen)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PeriodCell, _: UITraitCollection) in cell.styleEdges() }
         styleEdges()
+        glow.isUserInteractionEnabled = false
+        contentView.addSubview(glow)
         contentView.addSubview(shadow)
         contentView.addSubview(card)
         title.numberOfLines = 1
@@ -350,6 +393,9 @@ final class PeriodCell: PressableCell {
         mosaic.layer.cornerRadius = innerRadius
         shadow.bounds = card.bounds
         shadow.center = card.center
+        let glowFrame = AmbientGlow.frame(around: card.bounds)
+        glow.bounds = CGRect(origin: .zero, size: glowFrame.size)
+        glow.center = CGPoint(x: card.center.x + glowFrame.midX - card.bounds.midX, y: card.center.y + glowFrame.midY - card.bounds.midY)
         // Giving the shadow its exact shape saves Core Animation working it out from the pixels every frame.
         shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: Self.outerRadius).cgPath
         for (tile, frame) in zip(tiles, BentoLayout.frames(for: template, in: mosaic.bounds.size, gap: gap)) {
@@ -393,6 +439,7 @@ final class PeriodCell: PressableCell {
     /// The outline, sheen and edge shadows, which follow light and dark mode and the press.
     private func styleEdges() {
         outline.strokeColor = PhotoOutline.colour(for: traitCollection)
+        glow.alpha = AmbientGlow.opacity(for: traitCollection)
         sheen.isHidden = traitCollection.userInterfaceStyle != .dark
         edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
     }
@@ -400,6 +447,12 @@ final class PeriodCell: PressableCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         tiles.forEach { $0.reset() }
+        glow.image = nil
+        glowKey = nil
+        // Cheap, and picks up any values changed in the debug panel while this cell was off screen.
+        shadow.layer.applySoftShadow()
+        edge.applyValues()
+        styleEdges()
     }
 
     /// Shows a year, or with `months`, a month, as a card of photos from across it.
@@ -426,9 +479,11 @@ final class PeriodCell: PressableCell {
     private func show(_ picks: [Photo], groupID: String) {
         guard let library else { return }
         template = BentoLayout.template(photoCount: picks.count, id: groupID)
+        glowKey = groupID
         while tiles.count < picks.count {
             let tile = PhotoImageView()
             tile.isUserInteractionEnabled = false
+            tile.onImage = { [weak self] _ in self?.scheduleGlow() }
             mosaic.addSubview(tile)
             tiles.append(tile)
         }
@@ -440,6 +495,47 @@ final class PeriodCell: PressableCell {
             let size = tile.bounds.size == .zero ? CGSize(width: 300, height: 300) : tile.bounds.size
             tile.show(photo, library: library, size: CGSize(width: size.width * scale, height: size.height * scale))
         }
+    }
+
+    /// Picks up new shadow values from the debug panel.
+    func shadowStyleChanged() {
+        shadow.layer.applySoftShadow()
+        edge.applyValues()
+        styleEdges()
+        setNeedsLayout()
+        layoutIfNeeded()
+        updateGlow()
+    }
+
+    /// Rebuilds the glow once this pass's photos have arrived, so several arriving together make one glow.
+    private func scheduleGlow() {
+        guard !glowPending else { return }
+        glowPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.glowPending = false
+            self.updateGlow()
+        }
+    }
+
+    /// The glow is the card's photos as they sit in the bento, stretched to the card's edge, so their colour
+    /// reaches past the white border. It's remade as more of them load; the key counts how many are in it, so
+    /// a glow made before they all arrived isn't reused once they have.
+    private func updateGlow() {
+        guard let groupID = glowKey, mosaic.bounds.width > 0, mosaic.bounds.height > 0 else { return }
+        let shown = tiles.filter { !$0.isHidden }
+        let stretch = CGAffineTransform(scaleX: card.bounds.width / mosaic.bounds.width, y: card.bounds.height / mosaic.bounds.height)
+        let pieces = shown.compactMap { tile in
+            tile.imageView.image.map { AmbientGlow.Piece(image: $0, frame: tile.frame.applying(stretch)) }
+        }
+        guard !pieces.isEmpty else { return }
+        let key = "\(groupID)#\(pieces.count)/\(shown.count)"
+        var cached = true
+        AmbientGlow.make(key: key, size: card.bounds.size, pieces: pieces) { [weak self] glow in
+            guard let self, self.glowKey == groupID else { return }
+            AmbientGlow.show(glow, in: self.glow, fading: !cached)
+        }
+        cached = false
     }
 }
 

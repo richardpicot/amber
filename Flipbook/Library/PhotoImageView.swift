@@ -7,7 +7,10 @@ final class PhotoImageView: UIView {
     private let retry = UIButton(type: .system)
     private var request: PHImageRequestID = PHInvalidImageRequestID
     private weak var library: PhotoLibrary?
-    private var representedID: String?
+    /// The photo being shown, or nil.
+    private(set) var representedID: String?
+    /// Called with each image as it's shown, such as for the grid's coloured shadows.
+    var onImage: ((UIImage) -> Void)?
     private var token = UUID()
     private var retryAction: (() -> Void)?
 
@@ -89,6 +92,7 @@ final class PhotoImageView: UIView {
                 } else {
                     self.imageView.image = image
                 }
+                self.onImage?(image)
             }
             // The spinner covers only an empty frame. Once anything shows, the viewer's progress ring
             // reports an iCloud download instead, so there's never more than one indicator.

@@ -42,6 +42,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var startAtStart = false
     private var observer: NSObjectProtocol?
     private var deactivateObserver: NSObjectProtocol?
+    /// Restyles the grid when shadow values change in the debug panel.
+    private var shadowObserver: NSObjectProtocol?
     /// The photo to reopen at, from the last launch, until the photos holding it have arrived.
     private var restoreAnchor: String?
     /// Set when the grid should move to `restoreAnchor` once it's laid out.
@@ -106,7 +108,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, autoplayObserver, deactivateObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, autoplayObserver, deactivateObserver, shadowObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -149,6 +151,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
         // Saved on going inactive rather than to the background: swiping up to the app switcher only makes the
         // app inactive, and closing it from there may end it without a background notice.
+        shadowObserver = NotificationCenter.default.addObserver(forName: ShadowStyle.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shadowStyleChanged() }
+        }
         deactivateObserver = NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] _ in
             self?.savePlace()
         }
@@ -177,6 +182,29 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMotionPreviews()
         showWelcomeIfNeeded()
     }
+
+    /// Glows already made used the old values, so they're thrown away, and every cell on screen restyles.
+    /// Cells off screen restyle as they're reused.
+    private func shadowStyleChanged() {
+        AmbientGlow.clearCache()
+        for cell in collection.visibleCells {
+            (cell as? PhotoCell)?.shadowStyleChanged()
+            (cell as? PeriodCell)?.shadowStyleChanged()
+        }
+    }
+
+    #if DEBUG
+    private func showShadowTuning() {
+        let panel = UINavigationController(rootViewController: ShadowTuningViewController())
+        if let sheet = panel.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+            // The grid stays usable above the half-height panel, to scroll and compare.
+            sheet.largestUndimmedDetentIdentifier = .medium
+        }
+        present(panel, animated: true)
+    }
+    #endif
 
     /// The first-run screens, shown while iOS hasn't asked for photo access yet: in practice, the first run.
     /// They appear without animation, as the app's first screen, and fade away once the person has answered;
@@ -451,7 +479,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
         let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions, iconMenu].compactMap { $0 })
+        #if DEBUG
+        let debug = UIMenu(options: .displayInline, children: [
+            UIAction(title: "Tune shadows", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in self?.showShadowTuning() }
+        ])
+        menuButton.menu = UIMenu(children: [album, levels, settings, debug])
+        #else
         menuButton.menu = UIMenu(children: [album, levels, settings])
+        #endif
     }
 
     private func appIconMenu() -> UIMenu? {
