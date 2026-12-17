@@ -252,6 +252,7 @@ final class PhotoCell: PressableCell {
         clip.layer.borderColor = PhotoOutline.colour(for: traitCollection)
         edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
         glow.alpha = AmbientGlow.opacity(for: traitCollection)
+        glow.isHidden = glow.alpha == 0
     }
 
     override func prepareForReuse() {
@@ -440,6 +441,7 @@ final class PeriodCell: PressableCell {
     private func styleEdges() {
         outline.strokeColor = PhotoOutline.colour(for: traitCollection)
         glow.alpha = AmbientGlow.opacity(for: traitCollection)
+        glow.isHidden = glow.alpha == 0
         sheen.isHidden = traitCollection.userInterfaceStyle != .dark
         edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
     }

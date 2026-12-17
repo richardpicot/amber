@@ -14,8 +14,7 @@ final class ShadowTuningViewController: UIViewController {
 
     private static let sections: [(title: String, controls: [Control])] = [
         ("Coloured glow", [
-            Control(title: "Opacity, light", value: \.glowOpacity, range: 0...1, places: 2),
-            Control(title: "Opacity, dark", value: \.glowOpacityDark, range: 0...1, places: 2),
+            Control(title: "Opacity (light mode only)", value: \.glowOpacity, range: 0...1, places: 2),
             Control(title: "Blur (pt)", value: \.glowBlur, range: 0...40, places: 1),
             Control(title: "Inset (pt)", value: \.glowInset, range: -20...40, places: 0),
             Control(title: "Drop (pt)", value: \.glowDrop, range: -20...40, places: 0),

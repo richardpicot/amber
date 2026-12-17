@@ -4,9 +4,8 @@ import UIKit
 /// panel in the view menu; release builds always use these defaults.
 struct ShadowValues: Codable, Equatable, Sendable {
     // The coloured glow: a blurred copy of the photos peeking out below them.
-    /// How strong the glow is in light mode, and in dark mode.
+    /// How strong the glow is. Light mode only: on a black page it reads as a glow of light, not a shadow.
     var glowOpacity = 0.4
-    var glowOpacityDark = 0.28
     /// The glow's blur, in points. It fades out over about three times this past the photo's edge.
     var glowBlur = 12.0
     /// Pulls the glow in from the edge of its fade, in points, so less of it shows around the sides.

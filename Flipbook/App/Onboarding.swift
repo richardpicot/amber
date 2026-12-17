@@ -1,28 +1,88 @@
 import UIKit
 
-/// The first run: a welcome that says what Amber is, then a page that asks for photo access. It takes over
-/// the whole screen while iOS hasn't asked for access yet, since there's nothing else to show until the person
-/// has answered, then fades away.
+/// The first run: a welcome that says what Amber is. It takes over the whole screen while iOS hasn't asked for
+/// photo access yet, then fades to the library, where an overlay explains the request and iOS asks (see
+/// `PhotoAccessGate`).
 enum Onboarding {
     static func make(library: PhotoLibrary, onFinish: @escaping () -> Void) -> UIViewController {
-        let navigation = OnboardingFlow(rootViewController: WelcomeViewController(library: library, onFinish: onFinish))
-        // No visible bar, but the access page still gets a Back button.
+        let navigation = OnboardingFlow(rootViewController: WelcomeViewController(onFinish: onFinish))
+        // Over the library rather than replacing it, so the library is there to be uncovered as the welcome leaves.
+        navigation.modalPresentationStyle = .overFullScreen
+        navigation.transitioningDelegate = navigation.unveil
         let appearance = UINavigationBarAppearance()
         appearance.configureWithTransparentBackground()
         navigation.navigationBar.standardAppearance = appearance
         navigation.navigationBar.scrollEdgeAppearance = appearance
         navigation.navigationBar.tintColor = Palette.accentForeground
-        navigation.modalPresentationStyle = .fullScreen
-        // Fades out once access is answered, revealing the library or the no-access screen underneath.
-        navigation.modalTransitionStyle = .crossDissolve
         return navigation
     }
 }
 
 /// The first-run flow's own type, so the library screen can tell it apart from the photo viewer.
-final class OnboardingFlow: UINavigationController {}
+final class OnboardingFlow: UINavigationController {
+    /// Held here because `transitioningDelegate` is weak.
+    let unveil = WelcomeUnveil()
+}
 
-/// The layout shared by the first-run pages and the no-access screen: content that scrolls if it has to, and a
+/// How the welcome leaves for the library: its content fades, then its plain background clears from the top
+/// down, uncovering the library's access screen, whose content rises in as the edge passes the middle. It
+/// rhymes with the photos filling in top to bottom once access is granted.
+///
+/// Chosen from a prototype of four. Rejected: a plain cross-fade (nothing tied the two screens together); the gem
+/// flying into the photo stack (the two sit close together, so the trip was too short to read); the welcome
+/// lifting off like a cover (scaling up read as leaving, and felt heavier).
+final class WelcomeUnveil: NSObject, UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning {
+    static let contentFade: TimeInterval = 0.2
+    static let wipe: TimeInterval = 0.6
+    /// How soft the clearing edge is, as a share of the screen's height.
+    static let softness: CGFloat = 0.3
+    /// When the access screen's content starts to rise in, from Get Started: as the edge passes the middle.
+    static var revealDelay: TimeInterval { UIAccessibility.isReduceMotionEnabled ? 0 : contentFade + wipe * 0.45 }
+
+    func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? { self }
+
+    func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval {
+        UIAccessibility.isReduceMotionEnabled ? 0.3 : Self.contentFade + Self.wipe
+    }
+
+    func animateTransition(using context: UIViewControllerContextTransitioning) {
+        guard let flow = context.viewController(forKey: .from) else { return context.completeTransition(true) }
+        let screen = flow.view!
+        let finish = { context.completeTransition(!context.transitionWasCancelled) }
+        // Reduce Motion: one plain fade, no movement.
+        guard !UIAccessibility.isReduceMotionEnabled, let page = (flow as? UINavigationController)?.viewControllers.first as? OnboardingPage else {
+            UIView.animate(withDuration: transitionDuration(using: context), delay: 0, options: [.curveEaseOut]) {
+                screen.alpha = 0
+            } completion: { _ in finish() }
+            return
+        }
+        // A mask that is opaque from its top edge down; sliding the edge down the screen clears it from the top.
+        let mask = CAGradientLayer()
+        mask.frame = screen.bounds
+        mask.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+        mask.locations = [NSNumber(value: -Self.softness), 0]
+        screen.layer.mask = mask
+
+        UIView.animate(withDuration: Self.contentFade, delay: 0, options: [.curveEaseOut]) {
+            page.content.alpha = 0
+            page.footer.alpha = 0
+        } completion: { _ in
+            let cleared = [NSNumber(value: 1), NSNumber(value: 1 + Self.softness)]
+            CATransaction.begin()
+            CATransaction.setCompletionBlock(finish)
+            let wipe = CABasicAnimation(keyPath: "locations")
+            wipe.fromValue = mask.locations
+            wipe.toValue = cleared
+            wipe.duration = Self.wipe
+            wipe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            mask.locations = cleared
+            mask.add(wipe, forKey: "wipe")
+            CATransaction.commit()
+        }
+    }
+}
+
+/// The layout shared by the welcome and the no-access screen: content that scrolls if it has to, and a
 /// footer pinned to the bottom with a note and the main button.
 class OnboardingPage: UIViewController {
     let content = UIStackView()
@@ -75,7 +135,7 @@ class OnboardingPage: UIViewController {
         NSLayoutConstraint.activate(constraints)
     }
 
-    /// A full-width glass button shared by the welcome and photo access screens.
+    /// A full-width glass button shared by the welcome and no-access screens.
     static func primaryButton(_ title: String, action: @escaping () -> Void) -> UIButton {
         var configuration = UIButton.Configuration.prominentGlass()
         configuration.title = title
@@ -118,15 +178,19 @@ class OnboardingPage: UIViewController {
     static let viewOnlyNote = "Amber can only look. It can’t delete, edit, favourite or share anything."
 }
 
-/// The first page introduces view-only browsing before we ask for photo access.
+/// Introduces view-only browsing before photo access is asked for.
 final class WelcomeViewController: OnboardingPage {
-    private let library: PhotoLibrary
     private let onFinish: () -> Void
-    private let icon = AppIconView(size: 98)
+    private let icon = GemView(width: 96)
     private var hasAppeared = false
+    /// The entrance, in order: each part's start, spring and how far it rises, plus a starting scale for the gem.
+    /// The gem leads with a little bounce; the title and description follow as one beat; the button comes last.
+    /// Gaps and rises shrink as it goes, so the page reads as one wave rather than four arrivals.
+    private var entrance: [(view: UIView, delay: TimeInterval, duration: TimeInterval, bounce: CGFloat, rise: CGFloat, scale: CGFloat)] = []
+    /// When the gem has settled, and the sun's glow can play.
+    private static let gemLands: TimeInterval = 0.45
 
-    init(library: PhotoLibrary, onFinish: @escaping () -> Void) {
-        self.library = library
+    init(onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
         super.init(nibName: nil, bundle: nil)
         centresContent = true
@@ -135,13 +199,13 @@ final class WelcomeViewController: OnboardingPage {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // A slight tint separates the white icon from the canvas without a heavy shadow.
+        // A slight tint, so the page reads as a soft surface rather than plain white.
         view.backgroundColor = UIColor { traits in
             traits.userInterfaceStyle == .dark ? .black : UIColor(red: 0.965, green: 0.976, blue: 0.973, alpha: 1)
         }
         content.spacing = 10
         content.addArrangedSubview(icon)
-        content.setCustomSpacing(76, after: icon)
+        content.setCustomSpacing(60, after: icon)
 
         let title = label("Welcome to Amber", font: Typeface.rounded(24, weight: .bold, scalingLike: .title2), color: .label)
         title.textAlignment = .center
@@ -154,99 +218,92 @@ final class WelcomeViewController: OnboardingPage {
         content.addArrangedSubview(description)
         description.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
 
-        let start = Self.primaryButton("Get Started") { [weak self] in
-            guard let self else { return }
-            self.navigationController?.pushViewController(PhotoAccessViewController(library: self.library, onFinish: self.onFinish), animated: true)
-        }
+        // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it doesn't say
+        // Allow. The library behind explains the request before iOS shows it.
+        let start = Self.primaryButton("Get Started") { [weak self] in self?.onFinish() }
+        start.accessibilityIdentifier = "getStarted"
         start.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
         footer.isLayoutMarginsRelativeArrangement = true
         footer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 24, trailing: 6)
         footer.addArrangedSubview(start)
+
+        entrance = [
+            (icon, 0, 0.7, 0.2, 16, 0.92),
+            (title, 0.14, 0.55, 0, 10, 1),
+            (description, 0.19, 0.5, 0, 6, 1),
+            (start, 0.3, 0.5, 0, 6, 1),
+        ]
+        // Hidden until the entrance plays, so nothing shows in its final place first.
+        for part in entrance { part.view.alpha = 0 }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !hasAppeared else { return }
         hasAppeared = true
-        if !UIAccessibility.isReduceMotionEnabled { icon.glow() }
+        playEntrance()
+    }
+
+    private func playEntrance() {
+        // Reduce Motion: no delays and no movement; everything fades in together.
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                for part in self.entrance { part.view.alpha = 1 }
+            }
+            return
+        }
+        for part in entrance {
+            part.view.transform = CGAffineTransform(translationX: 0, y: part.rise).scaledBy(x: part.scale, y: part.scale)
+            // Movement rides the spring; the fade is a quicker ease-out, so nothing lingers half-transparent while it
+            // settles. Each part can be tapped the moment it shows.
+            UIView.animate(springDuration: part.duration, bounce: part.bounce, initialSpringVelocity: 0, delay: part.delay,
+                           options: [.allowUserInteraction]) {
+                part.view.transform = .identity
+            }
+            UIView.animate(withDuration: 0.3, delay: part.delay, options: [.curveEaseOut, .allowUserInteraction]) {
+                part.view.alpha = 1
+            }
+        }
+        // The sun warms as the gem settles, rather than while it's still moving.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.gemLands) { [weak self] in self?.icon.glow() }
     }
 }
 
-/// Explains what iOS is about to ask, then asks. Whatever the answer, the flow fades away: with access, the
-/// photos load underneath; without it, the screen underneath explains how to turn it on.
-final class PhotoAccessViewController: OnboardingPage {
-    private let library: PhotoLibrary
-    private let onFinish: () -> Void
-    private var button: UIButton!
+/// The amber gem from the app icon, on its own without the icon's tile. Cut from the rendered icon (light and
+/// dark versions), with a soft warm shadow, as if light passes through it onto the page.
+private final class GemView: UIView {
+    private let image = UIImageView(image: UIImage(named: "AmberGem"))
+    /// Where the sun sits in the artwork, as a share of its width and height.
+    private static let sun = CGPoint(x: 0.655, y: 0.26)
 
-    init(library: PhotoLibrary, onFinish: @escaping () -> Void) {
-        self.library = library
-        self.onFinish = onFinish
-        super.init(nibName: nil, bundle: nil)
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        content.addArrangedSubview(Self.title("Choose your photos"))
-        let body = Self.body("Next, iOS asks which photos Amber can show. Choose your whole library, or just the ones for little hands.")
-        content.addArrangedSubview(body)
-        content.setCustomSpacing(40, after: body)
-        let fan = PhotoFanView()
-        content.addArrangedSubview(fan)
-        fan.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-
-        footer.addArrangedSubview(Self.note(Self.viewOnlyNote))
-        // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it says
-        // Continue rather than Allow.
-        button = Self.primaryButton("Continue") { [weak self] in self?.ask() }
-        button.accessibilityIdentifier = "requestPhotoAccess"
-        footer.addArrangedSubview(button)
-    }
-
-    private func ask() {
-        button.configuration?.showsActivityIndicator = true
-        button.isEnabled = false
-        navigationItem.hidesBackButton = true
-        library.requestAccess { [weak self] in self?.onFinish() }
-    }
-}
-
-/// The app icon, with soft stacked shadows so it sits above the page as on the Home Screen.
-private final class AppIconView: UIView {
-    private let shadows = [(0.05, 4.0, 3.0), (0.06, 12.0, 16.0)].map { opacity, radius, y in
-        let layer = CALayer()
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = Float(opacity)
-        layer.shadowRadius = radius
-        layer.shadowOffset = CGSize(width: 0, height: y)
-        return layer
-    }
-    private let image = UIImageView(image: UIImage(named: "AppIconArtwork"))
-    private let size: CGFloat
-
-    init(size: CGFloat) {
-        self.size = size
+    init(width: CGFloat) {
         super.init(frame: .zero)
-        for shadow in shadows { layer.addSublayer(shadow) }
-        // About the share of the width that iOS rounds icon corners by.
-        image.layer.cornerRadius = size * 0.225
-        image.layer.cornerCurve = .continuous
-        image.clipsToBounds = true
+        image.contentMode = .scaleAspectFit
         addSubview(image)
         image.pin(to: self)
+        // A warm shadow traced from the gem's own outline.
+        layer.shadowColor = UIColor(red: 1, green: 0.55, blue: 0, alpha: 1).cgColor
+        // Kept tight: a wide, faint orange shadow shows banding on the light page, as a ring.
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 10
+        layer.shadowOffset = CGSize(width: 0, height: 8)
+        let size = image.image?.size ?? CGSize(width: 1, height: 1)
         translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: size), heightAnchor.constraint(equalToConstant: size)])
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: width),
+            heightAnchor.constraint(equalTo: widthAnchor, multiplier: size.height / size.width),
+        ])
         isAccessibilityElement = false
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Briefly warm the light around the sun, leaving the artwork and its shadows still.
+    /// Briefly warm the light around the sun.
     func glow() {
+        let diameter = bounds.width * 0.5
         let light = CAGradientLayer()
         light.type = .radial
-        light.bounds = CGRect(x: 0, y: 0, width: size * 0.5, height: size * 0.5)
-        light.position = CGPoint(x: size * 0.612, y: size * 0.32)
+        light.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        light.position = CGPoint(x: bounds.width * Self.sun.x, y: bounds.height * Self.sun.y)
         light.startPoint = CGPoint(x: 0.5, y: 0.5)
         light.endPoint = CGPoint(x: 1, y: 1)
         let sunlight = UIColor(red: 1, green: 0.98, blue: 0.8, alpha: 1)
@@ -262,14 +319,5 @@ private final class AppIconView: UIView {
         glow.autoreverses = true
         glow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         light.add(glow, forKey: "sunlight")
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let path = UIBezierPath(roundedRect: bounds, cornerRadius: size * 0.225).cgPath
-        for shadow in shadows {
-            shadow.frame = bounds
-            shadow.shadowPath = path
-        }
     }
 }

@@ -2,9 +2,9 @@ import Photos
 import PhotosUI
 import UIKit
 
-/// What the main screen shows when there are no photos to browse: photo access is off or restricted, or the
-/// photos Amber can see are empty. Laid out like the first-run screens. Before iOS has asked for access,
-/// those cover it, so it stays blank.
+/// What the main screen shows when there are no photos to browse: photo access is restricted, or the photos
+/// Amber can see are empty. Laid out like the first-run screens. When access is undecided or declined, the
+/// library's access overlay shows instead (see `PhotoAccessGate`).
 final class PermissionViewController: OnboardingPage {
     private let library: PhotoLibrary
     private let illustration = PhotoFanView()

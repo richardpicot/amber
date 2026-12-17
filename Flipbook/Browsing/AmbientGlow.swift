@@ -20,10 +20,10 @@ enum AmbientGlow {
         return cache
     }()
 
-    /// How strong the glow is: softer in dark mode, where coloured light stands out more against black.
+    /// How strong the glow is: off in dark mode, where coloured light around photos on a black page reads as
+    /// a glow rather than a shadow.
     @MainActor static func opacity(for traits: UITraitCollection) -> CGFloat {
-        let values = ShadowStyle.values
-        return traits.userInterfaceStyle == .dark ? values.glowOpacityDark : values.glowOpacity
+        traits.userInterfaceStyle == .dark ? 0 : ShadowStyle.values.glowOpacity
     }
 
     /// Where the glow view goes behind a card or tile filling `bounds`: the room left for the blur, pulled in

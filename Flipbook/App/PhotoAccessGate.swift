@@ -1,0 +1,367 @@
+import CoreImage
+import UIKit
+
+/// What the library shows while iOS is asked for photo access, straight after the welcome: faint placeholder
+/// tiles laid out like the photo grid, with a stack of two photos, the reason for asking and a button in front.
+/// With access, the overlay fades and the real photos fill in over the placeholders, top to bottom. If access is
+/// declined, the same overlay stays, saying access is off, with a button that opens Settings.
+///
+/// The placeholders sit behind the grid and the overlay in front of it, so the photos can appear between them.
+enum PhotoAccessGate {
+    static let title = "Amber needs access to your photo library"
+    static let subtitle = "…so you can view your photos"
+    static let declinedTitle = "Photo access is off"
+    static let declinedSubtitle = "Turn it on in Settings so you can view your photos"
+}
+
+/// Faint tiles, placed by the same masonry layout as real photos so the grid that replaces them lands in a
+/// familiar shape. Decorative, so VoiceOver skips it.
+final class PlaceholderGridView: UIView {
+    private var tiles: [UIView] = []
+    /// A repeating mix of tile shapes, like a library of landscape and portrait photos.
+    private static let ratios: [CGFloat] = [1.33, 0.75, 1, 1.5, 0.8, 1.2, 0.7, 1.4, 1.1, 0.9]
+    /// Barely there, so the photo stack and text in front stay the focus: about half the strength of
+    /// `quaternarySystemFill`, the faintest system fill.
+    private static let fill = UIColor { traits in
+        UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: traits.userInterfaceStyle == .dark ? 0.1 : 0.045)
+    }
+    /// The same rounding and spacing as photo tiles.
+    private static let radius: CGFloat = 6, spacing: CGFloat = 8
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0 else { return }
+        let columns = MasonryLayout.columns(for: bounds.width)
+        // Enough tiles to fill the screen, whatever its height.
+        let count = max(12, Int(bounds.height / (bounds.width / CGFloat(columns))) * columns + columns * 2)
+        while tiles.count < count {
+            let tile = UIView()
+            tile.backgroundColor = Self.fill
+            tile.layer.cornerRadius = Self.radius
+            tile.layer.cornerCurve = .continuous
+            addSubview(tile)
+            tiles.append(tile)
+        }
+        let ratios = (0..<tiles.count).map { Self.ratios[$0 % Self.ratios.count] }
+        let frames = MasonryLayout.frames(ratios: ratios, width: bounds.width, columns: columns, spacing: Self.spacing)
+        // Starts where the grid's first photos do: below the bar.
+        for (tile, frame) in zip(tiles, frames) { tile.frame = frame.offsetBy(dx: 0, dy: safeAreaInsets.top) }
+    }
+}
+
+/// The overlay in front of the placeholders, which it shows lightly blurred: a stack of two photos, the reason for asking, and a button that
+/// shows iOS's prompt. Nothing is asked until the button is tapped.
+final class PhotoAccessOverlay: UIView {
+    /// A lightly blurred picture of the placeholders, with a pale wash over it. Even the thinnest system material
+    /// blurs the faint tiles away, and UIKit has no lighter live blur, so the backdrop is a still image blurred
+    /// once. Nothing behind it moves while it shows, so it doesn't need to be live.
+    private let backdrop = UIImageView()
+    private let wash = UIView()
+    private weak var behind: UIView?
+    private static let blurRadius: CGFloat = 4
+    private static let context = CIContext()
+    private let photos = PhotoStackView()
+    private let stack = UIStackView()
+    private var button: UIButton!
+    private var title: UILabel!
+    private var subtitle: UILabel!
+    /// Access was declined: the overlay says so, and its button opens Settings instead of asking.
+    var isDeclined = false {
+        didSet { if isDeclined != oldValue { updateContent(animated: window != nil) } }
+    }
+    /// The photos, title, subtitle and button: hidden until `reveal(after:)`, as the welcome clears.
+    private var parts: [UIView] { stack.arrangedSubviews }
+
+    /// - Parameter behind: the view the overlay covers, whose picture it blurs.
+    init(behind: UIView, onContinue: @escaping () -> Void) {
+        self.behind = behind
+        super.init(frame: .zero)
+        addSubview(backdrop)
+        backdrop.pin(to: self)
+        wash.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.3)
+        addSubview(wash)
+        wash.pin(to: self)
+        // The tiles' colours change with the appearance, so the picture of them is taken again.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.backdrop.image = nil
+            self.setNeedsLayout()
+        }
+
+        title = label(PhotoAccessGate.title, font: Typeface.rounded(22, weight: .bold, scalingLike: .title2), color: .label)
+        title.textAlignment = .center
+        title.accessibilityTraits = .header
+        subtitle = label(PhotoAccessGate.subtitle, font: Typeface.rounded(.body), color: .secondaryLabel)
+        subtitle.textAlignment = .center
+        stack.axis = .vertical
+        stack.alignment = .center
+        // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it says
+        // Continue rather than Allow.
+        button = OnboardingPage.primaryButton("Continue") { [weak self] in
+            guard let self else { return }
+            if self.isDeclined {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                return
+            }
+            self.button.configuration?.showsActivityIndicator = true
+            self.button.isEnabled = false
+            onContinue()
+        }
+        button.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 32, bottom: 16, trailing: 32)
+        button.accessibilityIdentifier = "requestPhotoAccess"
+        stack.addArrangedSubview(photos)
+        stack.setCustomSpacing(36, after: photos)
+        stack.addArrangedSubview(title)
+        stack.setCustomSpacing(10, after: title)
+        stack.addArrangedSubview(subtitle)
+        stack.setCustomSpacing(36, after: subtitle)
+        stack.addArrangedSubview(button)
+        addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -12),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 40),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -40),
+            title.widthAnchor.constraint(lessThanOrEqualToConstant: 260),
+            // Narrow enough that longer subtitles break into two even lines.
+            subtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 270),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
+        ])
+        for part in parts {
+            part.alpha = 0
+            part.transform = CGAffineTransform(translationX: 0, y: 8)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let behind, bounds.width > 0, backdrop.image?.size != bounds.size else { return }
+        behind.layoutIfNeeded()
+        backdrop.image = Self.blurred(behind)
+    }
+
+    /// A picture of the view, with a light Gaussian blur.
+    private static func blurred(_ view: UIView) -> UIImage? {
+        // Drawn on the screen's background, so the picture is opaque and hides the sharp tiles under it.
+        let background = UIColor.systemBackground.resolvedColor(with: view.traitCollection)
+        let picture = UIGraphicsImageRenderer(bounds: view.bounds).image { context in
+            background.setFill()
+            context.fill(view.bounds)
+            view.layer.render(in: context.cgContext)
+        }
+        guard let input = CIImage(image: picture) else { return nil }
+        // Edges are extended before blurring, so the blur doesn't darken or fade the picture's border.
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: blurRadius * picture.scale).cropped(to: input.extent)
+        guard let image = context.createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: image, scale: picture.scale, orientation: .up)
+    }
+
+    /// Swaps the words, the button and the photos' look between asking and access being off, cross-fading in place.
+    private func updateContent(animated: Bool) {
+        let change = {
+            self.title.text = self.isDeclined ? PhotoAccessGate.declinedTitle : PhotoAccessGate.title
+            self.subtitle.text = self.isDeclined ? PhotoAccessGate.declinedSubtitle : PhotoAccessGate.subtitle
+            self.button.configuration?.title = self.isDeclined ? "Open Settings" : "Continue"
+            self.button.configuration?.showsActivityIndicator = false
+            self.button.isEnabled = true
+            self.button.accessibilityIdentifier = self.isDeclined ? "openSettings" : "requestPhotoAccess"
+            self.photos.isDeclined = self.isDeclined
+        }
+        guard animated else { return change() }
+        UIView.transition(with: stack, duration: 0.3, options: [.transitionCrossDissolve, .allowUserInteraction], animations: change)
+    }
+
+    /// The content rises in, top to bottom, then the back photo peeks out once the photos are showing.
+    /// With Reduce Motion it's simply there, with the back photo already peeking.
+    func reveal(after delay: TimeInterval) {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            for part in parts { part.alpha = 1; part.transform = .identity }
+            photos.peek(after: 0)
+            return
+        }
+        for (index, part) in parts.enumerated() {
+            let start = delay + Double(index) * 0.05
+            UIView.animate(springDuration: 0.5, bounce: 0, initialSpringVelocity: 0, delay: start, options: [.allowUserInteraction]) {
+                part.transform = .identity
+            }
+            UIView.animate(withDuration: 0.3, delay: start, options: [.curveEaseOut, .allowUserInteraction]) { part.alpha = 1 }
+        }
+        photos.peek(after: delay + 0.3)
+    }
+}
+
+/// Two printed photos, one behind the other: a sunny day behind, an amber sunset in front. The back one starts
+/// hidden behind the front and tips out to peek over its corner. Decorative, so VoiceOver skips it.
+private final class PhotoStackView: UIView {
+    private static let size: CGFloat = 84
+    /// Where the back photo comes to rest: up and to the left, tipped anticlockwise.
+    private static let peeked = CGAffineTransform(translationX: -15, y: -20).rotated(by: -12 * .pi / 180)
+    private let back = PrintView(scene: PhotoStackView.day())
+    private let front = PrintView(scene: PhotoStackView.sunset())
+    /// Over the front photo when access is off: the photos are locked away.
+    private let cross = UIImageView(image: UIImage(systemName: "lock.fill",
+                                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)))
+
+    /// Access is off: the pictures turn grey and pale, with a lock over the front one.
+    var isDeclined = false {
+        didSet {
+            back.isDeclined = isDeclined
+            front.isDeclined = isDeclined
+            cross.isHidden = !isDeclined
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        back.layer.shadowOpacity = 0.08
+        for print in [back, front] {
+            addSubview(print)
+            print.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                print.widthAnchor.constraint(equalToConstant: Self.size),
+                print.heightAnchor.constraint(equalToConstant: Self.size),
+                print.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 8),
+                print.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 10),
+            ])
+        }
+        // A fixed grey, as the prints stay white in dark mode too.
+        cross.tintColor = UIColor(white: 0.68, alpha: 1)
+        cross.isHidden = true
+        front.addSubview(cross)
+        cross.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            cross.centerXAnchor.constraint(equalTo: front.centerXAnchor),
+            cross.centerYAnchor.constraint(equalTo: front.centerYAnchor),
+        ])
+        // Room for the back photo once it has peeked out, so the stack stays centred as a pair.
+        translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: Self.size + 16),
+            heightAnchor.constraint(equalToConstant: Self.size + 20),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func peek(after delay: TimeInterval) {
+        guard delay > 0 else { back.transform = Self.peeked; return }
+        // A small thing popping out from behind another: a little bounce reads as playful.
+        UIView.animate(springDuration: 0.6, bounce: 0.3, initialSpringVelocity: 0, delay: delay, options: [.allowUserInteraction]) {
+            self.back.transform = Self.peeked
+        }
+    }
+
+    // MARK: Scenes
+
+    private static let canvas = CGSize(width: 70, height: 70)
+
+    /// An amber sunset over rolling hills, like the one in the app's gem.
+    private static func sunset() -> UIImage {
+        UIGraphicsImageRenderer(size: canvas).image { context in
+            let cg = context.cgContext
+            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 1, green: 0.84, blue: 0.45, alpha: 1).cgColor,
+                                                           UIColor(red: 1, green: 0.6, blue: 0.25, alpha: 1).cgColor] as CFArray,
+                                 locations: [0, 1])!
+            cg.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: canvas.height), options: [])
+            UIColor(red: 1, green: 0.97, blue: 0.85, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 40, y: 14, width: 18, height: 18)).fill()
+            UIColor(red: 0.93, green: 0.45, blue: 0.15, alpha: 1).setFill()
+            hill(from: 44, peak: CGPoint(x: 22, y: 36), to: 52).fill()
+            UIColor(red: 0.75, green: 0.3, blue: 0.1, alpha: 1).setFill()
+            hill(from: 62, peak: CGPoint(x: 54, y: 46), to: 50).fill()
+        }
+    }
+
+    /// A blue-sky day with a cloud over a green hill.
+    private static func day() -> UIImage {
+        UIGraphicsImageRenderer(size: canvas).image { context in
+            let cg = context.cgContext
+            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 0.55, green: 0.8, blue: 1, alpha: 1).cgColor,
+                                                           UIColor(red: 0.8, green: 0.92, blue: 1, alpha: 1).cgColor] as CFArray,
+                                 locations: [0, 1])!
+            cg.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: canvas.height), options: [])
+            UIColor.white.setFill()
+            // Up in the corner that peeks out from behind the front photo, so it's seen.
+            for circle in [CGRect(x: 4, y: 8, width: 12, height: 12), CGRect(x: 11, y: 3, width: 15, height: 15),
+                           CGRect(x: 22, y: 8, width: 11, height: 11)] {
+                UIBezierPath(ovalIn: circle).fill()
+            }
+            UIBezierPath(roundedRect: CGRect(x: 8, y: 12, width: 20, height: 8), cornerRadius: 4).fill()
+            UIColor(red: 0.45, green: 0.78, blue: 0.4, alpha: 1).setFill()
+            hill(from: 50, peak: CGPoint(x: 40, y: 40), to: 56).fill()
+        }
+    }
+
+    /// A rounded hill across the whole canvas: from a height at the left edge, over a peak, to a height at the right.
+    private static func hill(from left: CGFloat, peak: CGPoint, to right: CGFloat) -> UIBezierPath {
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 0, y: left))
+        path.addQuadCurve(to: peak, controlPoint: CGPoint(x: peak.x * 0.5, y: peak.y))
+        path.addQuadCurve(to: CGPoint(x: canvas.width, y: right), controlPoint: CGPoint(x: peak.x + (canvas.width - peak.x) * 0.5, y: peak.y))
+        path.addLine(to: CGPoint(x: canvas.width, y: canvas.height))
+        path.addLine(to: CGPoint(x: 0, y: canvas.height))
+        path.close()
+        return path
+    }
+}
+
+/// A photo print: a picture inside a white border, with a soft shadow.
+private final class PrintView: UIView {
+    /// The picture's corners round like a month card's photos, scaled to its size (22pt on about 161pt there,
+    /// 9.5pt on 70pt here). The outer radius is the inner plus the border, so the two curves run parallel, as on
+    /// the cards; with this thicker border that makes the outside a little rounder than a month card's.
+    private static let border: CGFloat = 7, radius: CGFloat = 16.5
+    private let picture: UIImageView
+    private let scene: UIImage
+    /// The same picture without colour, for when access is off.
+    private lazy var grey: UIImage = Self.greyscale(scene) ?? scene
+
+    /// Access is off: the picture shows in grey, faded towards the white of the print.
+    var isDeclined = false {
+        didSet {
+            picture.image = isDeclined ? grey : scene
+            picture.alpha = isDeclined ? 0.35 : 1
+        }
+    }
+
+    init(scene: UIImage) {
+        self.scene = scene
+        picture = UIImageView(image: scene)
+        super.init(frame: .zero)
+        backgroundColor = .white
+        layer.cornerRadius = Self.radius
+        layer.cornerCurve = .continuous
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.14
+        layer.shadowRadius = 12
+        layer.shadowOffset = CGSize(width: 0, height: 6)
+        picture.contentMode = .scaleAspectFill
+        picture.layer.cornerRadius = Self.radius - Self.border
+        picture.layer.cornerCurve = .continuous
+        picture.clipsToBounds = true
+        addSubview(picture)
+        picture.pin(to: self, inset: Self.border)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+    }
+
+    private static func greyscale(_ image: UIImage) -> UIImage? {
+        guard let input = CIImage(image: image) else { return nil }
+        let output = input.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+        guard let cgImage = CIContext().createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: .up)
+    }
+}

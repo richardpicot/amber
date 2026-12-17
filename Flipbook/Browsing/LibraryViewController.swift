@@ -33,6 +33,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private let masonry = MasonryLayout()
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
     private var permission: PermissionViewController?
+    /// Shown while iOS is asked for photo access: placeholder tiles behind the grid, and a blurred overlay in
+    /// front of it. Both go once the photos have filled in, or access is declined.
+    private var placeholders: PlaceholderGridView?
+    private var accessOverlay: PhotoAccessOverlay?
+    /// Set when access is granted from the overlay, so the first photos to arrive fill in top to bottom.
+    private var revealPhotosOnArrival = false
     private var sections: [Section] = []
     private var scale: Timescale = .all
     private var lastIDs: [String] = []
@@ -210,9 +216,95 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// They appear without animation, as the app's first screen, and fade away once the person has answered;
     /// if they declined, the screen underneath explains what to do.
     private func showWelcomeIfNeeded() {
-        guard library.authorization == .notDetermined, presentedViewController == nil else { return }
-        let welcome = Onboarding.make(library: library) { [weak self] in self?.dismiss(animated: true) }
+        // Once per launch: the library reappears as the welcome fades away, while access is still undecided.
+        guard !hasShownWelcome, library.authorization == .notDetermined, presentedViewController == nil else { return }
+        hasShownWelcome = true
+        // The welcome fades to the library, with its placeholders and overlay. iOS asks when Continue is tapped.
+        let welcome = Onboarding.make(library: library) { [weak self] in
+            guard let self else { return }
+            self.welcomeFinished = true
+            self.updateAccessGate()
+            self.updateTitle()
+            self.accessOverlay?.reveal(after: WelcomeUnveil.revealDelay)
+            self.dismiss(animated: true)
+        }
         present(welcome, animated: false)
+    }
+    private var hasShownWelcome = false
+    /// Whether Get Started has been tapped. The access overlay waits for it, so it never shows behind the
+    /// welcome as the app opens.
+    private var welcomeFinished = false
+
+    /// The placeholders and overlay while access is undecided or declined. Once access is granted, the overlay
+    /// fades straight away and the placeholders wait under the grid for the photos to fill in over them. If it's
+    /// declined, the overlay stays and says access is off, with a button to Settings; opening Amber with access
+    /// already off shows it the same way.
+    private func updateAccessGate() {
+        let declined = library.authorization == .denied
+        if library.authorization == .notDetermined || declined {
+            if let overlay = accessOverlay {
+                overlay.isDeclined = declined
+                return
+            }
+            // Before iOS has asked, it waits for Get Started on the welcome.
+            guard declined || welcomeFinished else { return }
+            let grid = PlaceholderGridView()
+            view.insertSubview(grid, belowSubview: collection)
+            grid.pin(to: view)
+            let overlay = PhotoAccessOverlay(behind: grid) { [weak self] in self?.library.requestAccess() }
+            overlay.isDeclined = declined
+            view.addSubview(overlay)
+            overlay.pin(to: view)
+            placeholders = grid
+            accessOverlay = overlay
+            // Opened with access already off: no welcome to clear, so the content rises in straight away.
+            if declined { overlay.reveal(after: 0.1) }
+            return
+        }
+        guard let overlay = accessOverlay else { return }
+        accessOverlay = nil
+        UIView.animate(withDuration: Motion.fade * 1.6, delay: 0, options: [.curveEaseOut]) {
+            overlay.alpha = 0
+        } completion: { _ in overlay.removeFromSuperview() }
+        if library.canBrowse {
+            // The placeholders show through a clear grid until the photos are in.
+            revealPhotosOnArrival = true
+            collection.backgroundColor = .clear
+        } else {
+            removePlaceholders(after: 0)
+        }
+    }
+
+    private func removePlaceholders(after delay: TimeInterval) {
+        guard let grid = placeholders else { return }
+        placeholders = nil
+        UIView.animate(withDuration: Motion.fade, delay: delay, options: [.curveEaseOut]) {
+            grid.alpha = 0
+        } completion: { _ in
+            grid.removeFromSuperview()
+            self.collection.backgroundColor = .systemBackground
+        }
+    }
+
+    /// The first photos fade in from the top of the screen to the bottom, over the placeholders, which then go.
+    private func revealPhotos() {
+        revealPhotosOnArrival = false
+        collection.layoutIfNeeded()
+        let top = collection.contentOffset.y + collection.adjustedContentInset.top
+        let height = max(1, collection.bounds.height)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        // Down the screen in about half a second, each photo taking a little longer to settle.
+        let sweep: TimeInterval = reduceMotion ? 0 : 0.5, duration: TimeInterval = 0.45
+        for cell in collection.visibleCells {
+            let delay = sweep * Double(min(1, max(0, (cell.frame.minY - top) / height)))
+            cell.contentView.alpha = 0
+            if !reduceMotion { cell.contentView.transform = CGAffineTransform(translationX: 0, y: 10) }
+            UIView.animate(withDuration: duration, delay: delay, options: [.curveEaseOut, .allowUserInteraction]) {
+                cell.contentView.alpha = 1
+                cell.contentView.transform = .identity
+            }
+        }
+        removePlaceholders(after: sweep + duration)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -333,11 +425,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             navigationController?.popToRootViewController(animated: false)
         }
         lastIDs = ids
+        updateAccessGate()
         // Loading counts as having photos: the grid shows straight away and fills in. The empty screen waits
         // until a finished read has found nothing.
         let needsPermission = !library.canBrowse || library.isKnownEmpty
         collection.isHidden = needsPermission
-        if needsPermission {
+        // While access is undecided or declined, the placeholders and overlay stand in for the screen behind them.
+        let gated = library.authorization == .notDetermined || library.authorization == .denied
+        if needsPermission && !gated {
             if permission == nil {
                 let controller = PermissionViewController(library: library)
                 addChild(controller)
@@ -347,6 +442,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 permission = controller
             }
             permission?.update()
+            updateChromeStyle()
+            updateMenu()
+        } else if needsPermission {
             updateChromeStyle()
             updateMenu()
         } else {
@@ -367,6 +465,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 rebuild(anchor: anchor, restoring: restoring)
                 // Used once photos have arrived, found or not: later updates keep the grid where it is.
                 if !library.photos.isEmpty { restoreAnchor = nil }
+                if revealPhotosOnArrival && !library.photos.isEmpty { revealPhotos() }
             } else {
                 if !library.isLoading { startAtStart = false }
                 updateMenu(); updateTitle()
@@ -451,12 +550,17 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// The bar names what's being browsed: "Library", or the selected album. Elsewhere it says "Amber".
     private func updateTitle() {
+        // While asking for access, the bar already reads as the library it's about to show. Before Get Started
+        // it's empty, so nothing shows behind the welcome as the app opens.
+        if library.authorization == .notDetermined { navigationItem.title = welcomeFinished ? "Library" : nil; return }
+        if library.authorization == .denied { navigationItem.title = "Library"; return }
         navigationItem.title = isPhotoMode ? library.selectedAlbum?.title ?? "Library" : "Amber"
     }
 
     private func updateMenu() {
         let iconMenu = appIconMenu()
-        menuButton.isHidden = !isPhotoMode && iconMenu == nil
+        // Nothing to offer while photo access is being asked for.
+        menuButton.isHidden = (!isPhotoMode && iconMenu == nil) || library.authorization == .notDetermined
         guard isPhotoMode else {
             menuButton.menu = UIMenu(children: [iconMenu].compactMap { $0 })
             return

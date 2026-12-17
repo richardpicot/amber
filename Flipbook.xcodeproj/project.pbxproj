@@ -21,6 +21,7 @@
 		8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */; };
 		C610782AB4834DC7B8BDA297 /* Flipbook/App/PhotoFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */; };
 		0B47A4533F4947FFAE448F5C /* Flipbook/App/Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */; };
+		FCF64668D36F407D85EC5315 /* Flipbook/App/PhotoAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D6314EBA3740B69B1CC840 /* Flipbook/App/PhotoAccessGate.swift */; };
 		B8375D70269DF4CE9C7FE92D /* Flipbook/Library/PhotoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */; };
 		C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* Flipbook/Browsing/MasonryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* Flipbook/Browsing/MasonryLayout.swift */; };
@@ -63,6 +64,7 @@
 		3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PermissionViewController.swift; sourceTree = SOURCE_ROOT; };
 		3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PhotoFanView.swift; sourceTree = SOURCE_ROOT; };
 		CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/Onboarding.swift; sourceTree = SOURCE_ROOT; };
+		71D6314EBA3740B69B1CC840 /* Flipbook/App/PhotoAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/PhotoAccessGate.swift; sourceTree = SOURCE_ROOT; };
 		463AC7872C89055B4ACBE6E5 /* Flipbook/Library/PhotoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Library/PhotoModels.swift; sourceTree = SOURCE_ROOT; };
 		5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/App/AppDelegate.swift; sourceTree = SOURCE_ROOT; };
 		8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/LibraryCells.swift; sourceTree = SOURCE_ROOT; };
@@ -110,6 +112,7 @@
 				3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */,
 				3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */,
 				CD5E227BDC664BC3B2861FCF /* Flipbook/App/Onboarding.swift */,
+				71D6314EBA3740B69B1CC840 /* Flipbook/App/PhotoAccessGate.swift */,
 				8199B47FCB8E547CE013FB2F /* Flipbook/Browsing/LibraryCells.swift */,
 				6C855B84F69C4455910D7E98 /* Flipbook/Browsing/AmbientGlow.swift */,
 				FE7E27D47E5EAE4349960B5D /* Flipbook/Browsing/LibraryViewController.swift */,
@@ -305,6 +308,7 @@
 				8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */,
 				C610782AB4834DC7B8BDA297 /* Flipbook/App/PhotoFanView.swift in Sources */,
 				0B47A4533F4947FFAE448F5C /* Flipbook/App/Onboarding.swift in Sources */,
+				FCF64668D36F407D85EC5315 /* Flipbook/App/PhotoAccessGate.swift in Sources */,
 				8825359FDF1809F1C9D93F90 /* Flipbook/Browsing/LibraryCells.swift in Sources */,
 				47F4BFB46C554CCA870E16E5 /* Flipbook/Browsing/AmbientGlow.swift in Sources */,
 				C0C441A49C17C177100041BA /* Flipbook/Browsing/LibraryViewController.swift in Sources */,
