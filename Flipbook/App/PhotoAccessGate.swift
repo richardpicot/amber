@@ -134,9 +134,9 @@ final class PhotoAccessOverlay: UIView {
             subtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 270),
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
         ])
-        for part in parts {
+        for (part, step) in zip(parts, Self.entrance) {
             part.alpha = 0
-            part.transform = CGAffineTransform(translationX: 0, y: 8)
+            part.transform = CGAffineTransform(translationX: 0, y: step.rise)
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -177,7 +177,23 @@ final class PhotoAccessOverlay: UIView {
         }
         guard animated else { return change() }
         UIView.transition(with: stack, duration: 0.3, options: [.transitionCrossDissolve, .allowUserInteraction], animations: change)
+        // The new words can change the stack's height, and it's centred, so it would jump. It glides there instead,
+        // in step with the cross-fade. With Reduce Motion it settles at once while the words still cross-fade.
+        guard !UIAccessibility.isReduceMotionEnabled else { return layoutIfNeeded() }
+        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.layoutIfNeeded()
+        }
     }
+
+    /// How each part rises in, in `parts` order (photos, title, subtitle, button): the photos lead and travel
+    /// furthest, each part after them starts a little sooner after the last and moves less, and the button just fades.
+    private static let entrance: [(delay: TimeInterval, rise: CGFloat, spring: TimeInterval)] = [
+        (0, 14, 0.55),
+        (0.06, 8, 0.5),
+        (0.10, 4, 0.5),
+        (0.13, 0, 0.5),
+    ]
 
     /// The content rises in, top to bottom, then the back photo peeks out once the photos are showing.
     /// With Reduce Motion it's simply there, with the back photo already peeking.
@@ -187,10 +203,12 @@ final class PhotoAccessOverlay: UIView {
             photos.peek(after: 0)
             return
         }
-        for (index, part) in parts.enumerated() {
-            let start = delay + Double(index) * 0.05
-            UIView.animate(springDuration: 0.5, bounce: 0, initialSpringVelocity: 0, delay: start, options: [.allowUserInteraction]) {
-                part.transform = .identity
+        for (part, step) in zip(parts, Self.entrance) {
+            let start = delay + step.delay
+            if step.rise > 0 {
+                UIView.animate(springDuration: step.spring, bounce: 0, initialSpringVelocity: 0, delay: start, options: [.allowUserInteraction]) {
+                    part.transform = .identity
+                }
             }
             UIView.animate(withDuration: 0.3, delay: start, options: [.curveEaseOut, .allowUserInteraction]) { part.alpha = 1 }
         }
@@ -264,40 +282,54 @@ private final class PhotoStackView: UIView {
 
     private static let canvas = CGSize(width: 70, height: 70)
 
-    /// An amber sunset over rolling hills, like the one in the app's gem.
+    /// An amber sunset over rolling hills, in the gem's own colours (the app icon): a sky from deep orange down to
+    /// gold, a cream sun, and honey-yellow hills, lighter than the sky as the gem's are.
     private static func sunset() -> UIImage {
         UIGraphicsImageRenderer(size: canvas).image { context in
             let cg = context.cgContext
-            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 1, green: 0.84, blue: 0.45, alpha: 1).cgColor,
-                                                           UIColor(red: 1, green: 0.6, blue: 0.25, alpha: 1).cgColor] as CFArray,
+            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 0.96, green: 0.55, blue: 0.08, alpha: 1).cgColor,
+                                                           UIColor(red: 1, green: 0.74, blue: 0.2, alpha: 1).cgColor] as CFArray,
                                  locations: [0, 1])!
             cg.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: canvas.height), options: [])
-            UIColor(red: 1, green: 0.97, blue: 0.85, alpha: 1).setFill()
-            UIBezierPath(ovalIn: CGRect(x: 40, y: 14, width: 18, height: 18)).fill()
-            UIColor(red: 0.93, green: 0.45, blue: 0.15, alpha: 1).setFill()
-            hill(from: 44, peak: CGPoint(x: 22, y: 36), to: 52).fill()
-            UIColor(red: 0.75, green: 0.3, blue: 0.1, alpha: 1).setFill()
-            hill(from: 62, peak: CGPoint(x: 54, y: 46), to: 50).fill()
+            // A soft halo around the sun, then the sun itself.
+            let sun = CGPoint(x: 49, y: 23)
+            let halo = CGGradient(colorsSpace: nil, colors: [UIColor(red: 1, green: 0.92, blue: 0.65, alpha: 0.7).cgColor,
+                                                            UIColor(red: 1, green: 0.92, blue: 0.65, alpha: 0).cgColor] as CFArray,
+                                  locations: [0, 1])!
+            cg.drawRadialGradient(halo, startCenter: sun, startRadius: 0, endCenter: sun, endRadius: 20, options: [])
+            UIColor(red: 1, green: 0.95, blue: 0.75, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: sun.x - 8, y: sun.y - 8, width: 16, height: 16)).fill()
+            UIColor(red: 1, green: 0.8, blue: 0.17, alpha: 1).setFill()
+            hill(from: 44, peak: CGPoint(x: 22, y: 38), to: 52).fill()
+            UIColor(red: 1, green: 0.86, blue: 0.3, alpha: 1).setFill()
+            hill(from: 62, peak: CGPoint(x: 54, y: 48), to: 52).fill()
         }
     }
 
-    /// A blue-sky day with a cloud over a green hill.
+    /// A clear blue morning over mountains: a slate-blue ridge whose highest peak sits in the corner that peeks out
+    /// from behind the front photo, and a soft sage hill rising on the left, where it shows. The blues sit opposite
+    /// the front photo's amber on the colour wheel, so the two set each other off; the green is just a hint.
     private static func day() -> UIImage {
         UIGraphicsImageRenderer(size: canvas).image { context in
             let cg = context.cgContext
-            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 0.55, green: 0.8, blue: 1, alpha: 1).cgColor,
-                                                           UIColor(red: 0.8, green: 0.92, blue: 1, alpha: 1).cgColor] as CFArray,
+            let sky = CGGradient(colorsSpace: nil, colors: [UIColor(red: 0.4, green: 0.65, blue: 0.95, alpha: 1).cgColor,
+                                                           UIColor(red: 0.78, green: 0.89, blue: 1, alpha: 1).cgColor] as CFArray,
                                  locations: [0, 1])!
             cg.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: canvas.height), options: [])
-            UIColor.white.setFill()
-            // Up in the corner that peeks out from behind the front photo, so it's seen.
-            for circle in [CGRect(x: 4, y: 8, width: 12, height: 12), CGRect(x: 11, y: 3, width: 15, height: 15),
-                           CGRect(x: 22, y: 8, width: 11, height: 11)] {
-                UIBezierPath(ovalIn: circle).fill()
-            }
-            UIBezierPath(roundedRect: CGRect(x: 8, y: 12, width: 20, height: 8), cornerRadius: 4).fill()
-            UIColor(red: 0.45, green: 0.78, blue: 0.4, alpha: 1).setFill()
-            hill(from: 50, peak: CGPoint(x: 40, y: 40), to: 56).fill()
+            // The far ridge: a tall peak on the left, a lower one to the right.
+            let ridge = UIBezierPath()
+            ridge.move(to: CGPoint(x: 0, y: 26))
+            ridge.addQuadCurve(to: CGPoint(x: 11, y: 11), controlPoint: CGPoint(x: 6, y: 15))
+            ridge.addQuadCurve(to: CGPoint(x: 28, y: 28), controlPoint: CGPoint(x: 17, y: 16))
+            ridge.addQuadCurve(to: CGPoint(x: 46, y: 22), controlPoint: CGPoint(x: 38, y: 22))
+            ridge.addQuadCurve(to: CGPoint(x: canvas.width, y: 36), controlPoint: CGPoint(x: 58, y: 24))
+            ridge.addLine(to: CGPoint(x: canvas.width, y: canvas.height))
+            ridge.addLine(to: CGPoint(x: 0, y: canvas.height))
+            ridge.close()
+            UIColor(red: 0.37, green: 0.5, blue: 0.76, alpha: 1).setFill()
+            ridge.fill()
+            UIColor(red: 0.5, green: 0.72, blue: 0.62, alpha: 1).setFill()
+            hill(from: 40, peak: CGPoint(x: 12, y: 38), to: 60).fill()
         }
     }
 

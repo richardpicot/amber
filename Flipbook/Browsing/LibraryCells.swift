@@ -155,10 +155,11 @@ final class PhotoCell: PressableCell {
     /// without darkening the rest of the thumbnail.
     private let shade = CAGradientLayer()
     private static let shadeSize: CGFloat = 80
-    /// Rounds and clips the photo, video and badge. The content view around it stays unclipped so it can
-    /// cast the tile's shadow, and hiding the content view (as the viewer does while a photo flies out of
-    /// its tile) hides the shadow with it.
-    private let clip = UIView()
+    /// Rounds and clips the photo, video and badge. The viewer hides it while the photo is open.
+    let clip = UIView()
+    /// The tile's shadows, behind the photo: the soft shadow, the edge shadows and the coloured glow. Kept apart
+    /// from the photo so the viewer can fade them back in under a photo as it lands in its tile.
+    let shadow = UIView()
     private static let radius: CGFloat = 6
     /// No ring on photo tiles: the outline inside their edge already defines it.
     private let edge = EdgeShadow(showsRing: false)
@@ -167,20 +168,23 @@ final class PhotoCell: PressableCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        edge.install(in: contentView.layer)
+        shadow.isUserInteractionEnabled = false
+        contentView.addSubview(shadow)
+        shadow.pin(to: contentView)
+        edge.install(in: shadow.layer)
         glow.isUserInteractionEnabled = false
-        contentView.addSubview(glow)
+        shadow.addSubview(glow)
         photoView.onImage = { [weak self] image in self?.updateGlow(with: image) }
         // The outline is the clip's border, which draws over the photo, video and badge inside it.
         clip.layer.borderWidth = PhotoOutline.width
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PhotoCell, _: UITraitCollection) in cell.styleEdges() }
         // Softly rounded tiles for the masonry grid. The content view and photo carry the same radius as the
         // clip, so the viewer's opening animation starts from a matching shape.
-        for layer in [contentView.layer, clip.layer, photoView.layer] {
+        for layer in [contentView.layer, shadow.layer, clip.layer, photoView.layer] {
             layer.cornerRadius = Self.radius
             layer.cornerCurve = .continuous
         }
-        contentView.layer.applySoftShadow()
+        shadow.layer.applySoftShadow()
         styleEdges()
         clip.clipsToBounds = true
         clip.isUserInteractionEnabled = false
@@ -219,19 +223,11 @@ final class PhotoCell: PressableCell {
         CATransaction.setDisableActions(true)
         let size = Self.shadeSize
         shade.frame = CGRect(x: contentView.bounds.maxX - size, y: 0, width: size, height: size)
-        contentView.layer.shadowPath = UIBezierPath(roundedRect: contentView.bounds, cornerRadius: Self.radius).cgPath
+        // The shadow view fills the content view, so its bounds match the content view's.
+        shadow.layer.shadowPath = UIBezierPath(roundedRect: contentView.bounds, cornerRadius: Self.radius).cgPath
         glow.frame = AmbientGlow.frame(around: contentView.bounds)
         CATransaction.commit()
         edge.layout(in: contentView.bounds, cornerRadius: Self.radius)
-    }
-
-    /// Picks up new shadow values from the debug panel.
-    func shadowStyleChanged() {
-        contentView.layer.applySoftShadow()
-        edge.applyValues()
-        styleEdges()
-        setNeedsLayout()
-        if let image = photoView.imageView.image { updateGlow(with: image) }
     }
 
     private func updateGlow(with image: UIImage) {
@@ -258,9 +254,6 @@ final class PhotoCell: PressableCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         glow.image = nil
-        // Cheap, and picks up any values changed in the debug panel while this cell was off screen.
-        contentView.layer.applySoftShadow()
-        edge.applyValues()
         styleEdges()
         photoView.reset()
         motion.stop()
@@ -451,9 +444,6 @@ final class PeriodCell: PressableCell {
         tiles.forEach { $0.reset() }
         glow.image = nil
         glowKey = nil
-        // Cheap, and picks up any values changed in the debug panel while this cell was off screen.
-        shadow.layer.applySoftShadow()
-        edge.applyValues()
         styleEdges()
     }
 
@@ -497,16 +487,6 @@ final class PeriodCell: PressableCell {
             let size = tile.bounds.size == .zero ? CGSize(width: 300, height: 300) : tile.bounds.size
             tile.show(photo, library: library, size: CGSize(width: size.width * scale, height: size.height * scale))
         }
-    }
-
-    /// Picks up new shadow values from the debug panel.
-    func shadowStyleChanged() {
-        shadow.layer.applySoftShadow()
-        edge.applyValues()
-        styleEdges()
-        setNeedsLayout()
-        layoutIfNeeded()
-        updateGlow()
     }
 
     /// Rebuilds the glow once this pass's photos have arrived, so several arriving together make one glow.

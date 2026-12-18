@@ -42,39 +42,6 @@ final class BrowsingTests: XCTestCase {
         screenshot("Photo library", app: app)
     }
 
-    func testAppIconPicker() {
-        let app = launch()
-        func openPicker() {
-            app.buttons["viewOptions"].tap()
-            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'App icon'")).firstMatch
-            XCTAssertTrue(picker.waitForExistence(timeout: 4))
-            picker.tap()
-            XCTAssertTrue(app.buttons["Liquid Amber"].waitForExistence(timeout: 4))
-            XCTAssertTrue(app.buttons["Amber Horizon"].exists)
-        }
-        func select(_ title: String) {
-            app.buttons[title].tap()
-            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-            let ok = springboard.alerts.buttons["OK"].firstMatch
-            XCTAssertTrue(ok.waitForExistence(timeout: 5), "Expected the system icon change confirmation.")
-            ok.tap()
-            XCTAssertTrue(ok.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-        }
-        openPicker()
-        let original = app.buttons["Liquid Amber"].isSelected ? "Liquid Amber" : "Amber Horizon"
-        let other = original == "Liquid Amber" ? "Amber Horizon" : "Liquid Amber"
-        XCTAssertTrue(app.buttons[original].isSelected)
-        select(other)
-        app.terminate()
-        app.launch()
-        openPicker()
-        XCTAssertTrue(app.buttons[other].isSelected)
-        select(original)
-        openPicker()
-        XCTAssertTrue(app.buttons[original].isSelected)
-    }
-
     func testTimescales() {
         let app = launch()
         app.buttons["viewOptions"].tap()

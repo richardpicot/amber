@@ -48,8 +48,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var startAtStart = false
     private var observer: NSObjectProtocol?
     private var deactivateObserver: NSObjectProtocol?
-    /// Restyles the grid when shadow values change in the debug panel.
-    private var shadowObserver: NSObjectProtocol?
     /// The photo to reopen at, from the last launch, until the photos holding it have arrived.
     private var restoreAnchor: String?
     /// Set when the grid should move to `restoreAnchor` once it's laid out.
@@ -114,7 +112,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, autoplayObserver, deactivateObserver, shadowObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, autoplayObserver, deactivateObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -157,9 +155,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
         // Saved on going inactive rather than to the background: swiping up to the app switcher only makes the
         // app inactive, and closing it from there may end it without a background notice.
-        shadowObserver = NotificationCenter.default.addObserver(forName: ShadowStyle.changed, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.shadowStyleChanged() }
-        }
         deactivateObserver = NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] _ in
             self?.savePlace()
         }
@@ -188,29 +183,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMotionPreviews()
         showWelcomeIfNeeded()
     }
-
-    /// Glows already made used the old values, so they're thrown away, and every cell on screen restyles.
-    /// Cells off screen restyle as they're reused.
-    private func shadowStyleChanged() {
-        AmbientGlow.clearCache()
-        for cell in collection.visibleCells {
-            (cell as? PhotoCell)?.shadowStyleChanged()
-            (cell as? PeriodCell)?.shadowStyleChanged()
-        }
-    }
-
-    #if DEBUG
-    private func showShadowTuning() {
-        let panel = UINavigationController(rootViewController: ShadowTuningViewController())
-        if let sheet = panel.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
-            // The grid stays usable above the half-height panel, to scroll and compare.
-            sheet.largestUndimmedDetentIdentifier = .medium
-        }
-        present(panel, animated: true)
-    }
-    #endif
 
     /// The first-run screens, shown while iOS hasn't asked for photo access yet: in practice, the first run.
     /// They appear without animation, as the app's first screen, and fade away once the person has answered;
@@ -558,13 +530,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     private func updateMenu() {
-        let iconMenu = appIconMenu()
-        // Nothing to offer while photo access is being asked for.
-        menuButton.isHidden = (!isPhotoMode && iconMenu == nil) || library.authorization == .notDetermined
-        guard isPhotoMode else {
-            menuButton.menu = UIMenu(children: [iconMenu].compactMap { $0 })
-            return
-        }
+        // Nothing to offer while photo access is being asked for, or without photos to browse.
+        menuButton.isHidden = !isPhotoMode || library.authorization == .notDetermined
+        guard isPhotoMode else { return }
         // Most detailed first. Levels the photos don't span are greyed out.
         let levels = UIMenu(options: .displayInline, children: Timescale.allCases.reversed().map { level in
             UIAction(title: level.title, image: UIImage(systemName: level.symbol),
@@ -582,42 +550,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if !motionPreviews { hidden.append(hidden.isEmpty ? "Motion previews off" : "motion previews off") }
         let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
-        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions, iconMenu].compactMap { $0 })
-        #if DEBUG
-        let debug = UIMenu(options: .displayInline, children: [
-            UIAction(title: "Tune shadows", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in self?.showShadowTuning() }
-        ])
-        menuButton.menu = UIMenu(children: [album, levels, settings, debug])
-        #else
+        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
         menuButton.menu = UIMenu(children: [album, levels, settings])
-        #endif
-    }
-
-    private func appIconMenu() -> UIMenu? {
-        let app = UIApplication.shared
-        guard app.supportsAlternateIcons else { return nil }
-        // iOS stores the selection and uses nil for the primary icon.
-        let choices: [(title: String, name: String?)] = [("Amber Horizon", nil), ("Liquid Amber", "LiquidAmber")]
-        let current = app.alternateIconName
-        let actions = choices.map { choice in
-            let preview = UIImage(named: (choice.name ?? "AppIcon") + "Preview")?.withRenderingMode(.alwaysOriginal)
-            return UIAction(title: choice.title, image: preview, state: current == choice.name ? .on : .off) { [weak self] _ in
-                guard app.alternateIconName != choice.name else { return }
-                Task { @MainActor [weak self] in
-                    do {
-                        try await app.setAlternateIconName(choice.name)
-                    } catch {
-                        let alert = UIAlertController(title: "Couldn’t change the app icon",
-                                                      message: error.localizedDescription, preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "OK", style: .default))
-                        self?.present(alert, animated: true)
-                    }
-                    self?.updateMenu()
-                }
-            }
-        }
-        return UIMenu(title: "App icon", subtitle: choices.first { $0.name == current }?.title,
-                      image: UIImage(systemName: "app.dashed"), options: .singleSelection, children: actions)
     }
 
     /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
@@ -1031,11 +965,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let viewer = PhotoViewerController(photos: timelinePhotos, selectedID: photo.id, library: library, placeholder: thumbnail)
             viewer.onPhotoChanged = { [weak self] id in self?.reveal(id) }
             viewer.onClose = { [weak self] in self?.updateMotionPreviews() }
-            // The whole tile, so its play or Live Photo badge hides along with the photo.
+            // The tile's photo, with its play or Live Photo badge, and its shadow, which the viewer fades back in as
+            // the photo lands.
             viewer.configureTransition { [weak self, weak viewer] in
                 guard let self, let id = viewer?.currentPhoto.id, let path = self.path(for: id) else { return nil }
+                // Scrolled into view first, so the tile's cell exists.
                 self.reveal(id)
-                return (self.collection.cellForItem(at: path) as? PhotoCell)?.contentView
+                guard let cell = self.collection.cellForItem(at: path) as? PhotoCell else { return nil }
+                return (cell.clip, cell.shadow)
             }
             // The viewer animates its own opening, out of the tile.
             present(viewer, animated: false)

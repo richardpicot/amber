@@ -36,8 +36,9 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private let backdrop = UIView()
     /// The Back and sound buttons and the download ring. They fade out as soon as a drag starts.
     private let chrome = PassthroughView()
-    /// Finds the grid tile that the current photo opens from and closes back into.
-    private var source: (() -> UIView?)?
+    /// Finds the grid tile that the current photo opens from and closes back into: the view showing its photo,
+    /// hidden while the photo is away, and its shadow, which fades back in under the photo as it lands.
+    private var source: (() -> (photo: UIView, shadow: UIView?)?)?
     /// A copy of the photo that moves between its tile and the screen while opening or closing.
     private var flight: UIImageView?
     private var openingImage: UIImage?
@@ -47,6 +48,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private var dragFromEdge = false
     /// Hidden during a drag, leaving a gap in the grid for the photo to return to.
     private weak var draggedSource: UIView?
+    private weak var draggedShadow: UIView?
 
     init(photos: [Photo], selectedID: String, library: PhotoLibrary, placeholder: UIImage? = nil) {
         precondition(!photos.isEmpty)
@@ -64,8 +66,9 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// `source` returns the view the current photo opens from and closes into, or `nil` to fade instead.
-    func configureTransition(source: @escaping () -> UIView?) { self.source = source }
+    /// `source` returns the view the current photo opens from and closes into, and the shadow under it, or `nil`
+    /// to fade instead.
+    func configureTransition(source: @escaping () -> (photo: UIView, shadow: UIView?)?) { self.source = source }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -165,7 +168,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     /// Grows the photo out of its tile while the background fades in, then hands over to the pager.
     private func open() {
-        let sourceView = source?()
+        let tile = source?()
+        let sourceView = tile?.photo
         let image = openingImage ?? sourceView.flatMap(Self.image(in:))
         openingImage = nil
         guard !UIAccessibility.isReduceMotionEnabled, let sourceView, let image else {
@@ -175,6 +179,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         view.isUserInteractionEnabled = false
         let flight = fly(image, from: sourceView.convert(sourceView.bounds, to: view), cornerRadius: sourceView.layer.cornerRadius)
         sourceView.alpha = 0
+        let shadow = tile?.shadow
+        shadow?.alpha = 0
         UIView.animate(springDuration: Motion.open, bounce: 0) { [self] in
             flight.frame = fittedFrame(for: image)
             flight.layer.cornerRadius = 0
@@ -185,6 +191,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             flight.removeFromSuperview()
             self.flight = nil
             sourceView.alpha = 1
+            shadow?.alpha = 1
             view.isUserInteractionEnabled = true
         }
     }
@@ -196,10 +203,12 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         view.isUserInteractionEnabled = false
         let page = currentPage
         let image = page?.displayedImage
-        let sourceView = source?()
+        let tile = source?()
+        let sourceView = tile?.photo
         guard !UIAccessibility.isReduceMotionEnabled, let page, let image, let sourceView else {
             UIView.animate(withDuration: Motion.fade, animations: { self.view.alpha = 0 }) { _ in
                 self.draggedSource?.alpha = 1
+                self.draggedShadow?.alpha = 1
                 self.finishClosing()
             }
             return
@@ -207,6 +216,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let flight = fly(image, from: page.imageFrame(in: view), cornerRadius: 0)
         pager.view.alpha = 0
         sourceView.alpha = 0
+        let shadow = tile?.shadow
+        shadow?.alpha = 0
         let target = sourceView.convert(sourceView.bounds, to: view)
         UIView.animate(springDuration: Motion.close, bounce: 0) { [self] in
             flight.frame = target
@@ -216,8 +227,17 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         } completion: { _ in
             // The copy now sits exactly over the tile, so showing the tile again is seamless.
             sourceView.alpha = 1
+            shadow?.alpha = 1
             self.draggedSource?.alpha = 1
+            self.draggedShadow?.alpha = 1
             self.finishClosing()
+        }
+        // The tile's shadow gathers under the photo over the second half of its flight, so it's there as the photo
+        // lands, rather than appearing all at once afterwards.
+        if let shadow {
+            UIView.animate(withDuration: Motion.close / 2, delay: Motion.close / 2, options: [.curveEaseOut]) {
+                shadow.alpha = 1
+            }
         }
     }
 
@@ -260,8 +280,11 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         switch gesture.state {
         case .began, .changed:
             if gesture.state == .began {
-                draggedSource = source?()
+                let tile = source?()
+                draggedSource = tile?.photo
+                draggedShadow = tile?.shadow
                 draggedSource?.alpha = 0
+                draggedShadow?.alpha = 0
             }
             pager.view.transform = CGAffineTransform(translationX: translation.x, y: translation.y)
             backdrop.alpha = 1 - min(distance / (view.bounds.height * 0.3), 1)
@@ -277,6 +300,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             } completion: { [weak self] _ in
                 guard let self, !self.isClosing, self.drag.state == .possible else { return }
                 self.draggedSource?.alpha = 1
+                self.draggedShadow?.alpha = 1
             }
         }
     }

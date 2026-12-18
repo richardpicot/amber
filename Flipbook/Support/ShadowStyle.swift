@@ -1,8 +1,7 @@
 import UIKit
 
-/// Every number behind the grid's shadows, in one place. Debug builds can change them live from the shadow
-/// panel in the view menu; release builds always use these defaults.
-struct ShadowValues: Codable, Equatable, Sendable {
+/// Every number behind the grid's shadows, in one place.
+struct ShadowValues: Equatable, Sendable {
     // The coloured glow: a blurred copy of the photos peeking out below them.
     /// How strong the glow is. Light mode only: on a black page it reads as a glow of light, not a shadow.
     var glowOpacity = 0.4
@@ -36,29 +35,6 @@ struct ShadowValues: Codable, Equatable, Sendable {
 
 @MainActor
 enum ShadowStyle {
-    /// The values in use. Changing them posts `changed`, so the grid can restyle what's on screen.
-    static var values: ShadowValues = load() {
-        didSet {
-            guard values != oldValue else { return }
-            save()
-            NotificationCenter.default.post(name: changed, object: nil)
-        }
-    }
-    static let changed = Notification.Name("ShadowStyleChanged")
-
-    #if DEBUG
-    /// Tuned values survive relaunches in debug builds, so they can be compared on another day.
-    private static let key = "debugShadowValues"
-    private static func load() -> ShadowValues {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(ShadowValues.self, from: $0) } ?? ShadowValues()
-    }
-    /// Only values that differ from the defaults are kept, so new defaults aren't hidden by old saved ones.
-    private static func save() {
-        guard values != ShadowValues() else { UserDefaults.standard.removeObject(forKey: key); return }
-        UserDefaults.standard.set(try? JSONEncoder().encode(values), forKey: key)
-    }
-    #else
-    private static func load() -> ShadowValues { ShadowValues() }
-    private static func save() {}
-    #endif
+    /// The values in use.
+    static let values = ShadowValues()
 }

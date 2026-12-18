@@ -183,12 +183,13 @@ final class WelcomeViewController: OnboardingPage {
     private let onFinish: () -> Void
     private let icon = GemView(width: 96)
     private var hasAppeared = false
-    /// The entrance, in order: each part's start, spring and how far it rises, plus a starting scale for the gem.
-    /// The gem leads with a little bounce; the title and description follow as one beat; the button comes last.
-    /// Gaps and rises shrink as it goes, so the page reads as one wave rather than four arrivals.
-    private var entrance: [(view: UIView, delay: TimeInterval, duration: TimeInterval, bounce: CGFloat, rise: CGFloat, scale: CGFloat)] = []
+    /// The entrance, in order: each part's start, spring, fade and how far it rises, plus a starting scale.
+    /// Unhurried, as it's seen once: after a short beat the gem grows into place without bouncing, and as it settles
+    /// the title, description and button drift up after it. The gaps between them shrink (0.45s, 0.15s, 0.12s) so
+    /// they read as one slow wave rather than a queue, and every part is tappable as soon as it shows.
+    private var entrance: [(view: UIView, delay: TimeInterval, duration: TimeInterval, bounce: CGFloat, fade: TimeInterval, rise: CGFloat, scale: CGFloat)] = []
     /// When the gem has settled, and the sun's glow can play.
-    private static let gemLands: TimeInterval = 0.45
+    private static let gemLands: TimeInterval = 0.75
 
     init(onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -228,10 +229,10 @@ final class WelcomeViewController: OnboardingPage {
         footer.addArrangedSubview(start)
 
         entrance = [
-            (icon, 0, 0.7, 0.2, 16, 0.92),
-            (title, 0.14, 0.55, 0, 10, 1),
-            (description, 0.19, 0.5, 0, 6, 1),
-            (start, 0.3, 0.5, 0, 6, 1),
+            (icon, 0.15, 0.9, 0, 0.5, 6, 0.85),
+            (title, 0.6, 0.85, 0, 0.6, 16, 1),
+            (description, 0.75, 0.85, 0, 0.6, 12, 1),
+            (start, 0.87, 0.85, 0, 0.6, 8, 1),
         ]
         // Hidden until the entrance plays, so nothing shows in its final place first.
         for part in entrance { part.view.alpha = 0 }
@@ -247,7 +248,7 @@ final class WelcomeViewController: OnboardingPage {
     private func playEntrance() {
         // Reduce Motion: no delays and no movement; everything fades in together.
         guard !UIAccessibility.isReduceMotionEnabled else {
-            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            UIView.animate(withDuration: 0.5, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
                 for part in self.entrance { part.view.alpha = 1 }
             }
             return
@@ -260,7 +261,7 @@ final class WelcomeViewController: OnboardingPage {
                            options: [.allowUserInteraction]) {
                 part.view.transform = .identity
             }
-            UIView.animate(withDuration: 0.3, delay: part.delay, options: [.curveEaseOut, .allowUserInteraction]) {
+            UIView.animate(withDuration: part.fade, delay: part.delay, options: [.curveEaseOut, .allowUserInteraction]) {
                 part.view.alpha = 1
             }
         }
@@ -275,6 +276,7 @@ private final class GemView: UIView {
     private let image = UIImageView(image: UIImage(named: "AmberGem"))
     /// Where the sun sits in the artwork, as a share of its width and height.
     private static let sun = CGPoint(x: 0.655, y: 0.26)
+    private let pressFeedback = UIImpactFeedbackGenerator(style: .soft)
 
     init(width: CGFloat) {
         super.init(frame: .zero)
@@ -294,8 +296,35 @@ private final class GemView: UIView {
             heightAnchor.constraint(equalTo: widthAnchor, multiplier: size.height / size.width),
         ])
         isAccessibilityElement = false
+        // Pressing the gem does nothing but feel nice: it squashes under the finger and bounces back when let go.
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
+        press.minimumPressDuration = 0
+        press.cancelsTouchesInView = false
+        addGestureRecognizer(press)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The picture inside scales, not the view itself, so a press never fights the entrance, which moves the view.
+    /// Its shadow is traced from the picture, so it squashes and bounces along with it.
+    @objc private func pressed(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            pressFeedback.impactOccurred(intensity: 0.6)
+            UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.image.transform = CGAffineTransform(scaleX: 0.86, y: 0.86)
+            }
+        case .ended, .cancelled, .failed:
+            // Released with a push, so it springs past its size and wobbles back. Reduce Motion settles without it.
+            let calm = UIAccessibility.isReduceMotionEnabled
+            UIView.animate(springDuration: 0.65, bounce: calm ? 0 : 0.5, initialSpringVelocity: calm ? 0 : 6, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.image.transform = .identity
+            }
+        default:
+            break
+        }
+    }
 
     /// Briefly warm the light around the sun.
     func glow() {
@@ -315,7 +344,7 @@ private final class GemView: UIView {
         let glow = CABasicAnimation(keyPath: "opacity")
         glow.fromValue = 0
         glow.toValue = 0.55
-        glow.duration = 0.85
+        glow.duration = 1.1
         glow.autoreverses = true
         glow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         light.add(glow, forKey: "sunlight")

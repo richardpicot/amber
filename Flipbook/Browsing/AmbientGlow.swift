@@ -51,8 +51,6 @@ enum AmbientGlow {
     private static let fadeIn: TimeInterval = 0.25
 
     /// Forgets every glow made so far, after the values they were made with change.
-    static func clearCache() { cache.removeAllObjects() }
-
     /// Makes the glow for `pieces` laid out in a card or tile of `size` points, then calls back on the main
     /// thread. `key` names what's shown, so a glow is only made once.
     @MainActor static func make(key: String, size: CGSize, pieces: [Piece], completion: @escaping (UIImage?) -> Void) {
