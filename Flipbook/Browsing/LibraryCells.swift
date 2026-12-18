@@ -165,6 +165,10 @@ final class PhotoCell: PressableCell {
     private let edge = EdgeShadow(showsRing: false)
     /// The photo's colours, blurred, peeking out below it like a coloured shadow.
     private let glow = UIImageView()
+    /// The photo the glow is made from, and the tile size it was made for. A photo can arrive before a reused
+    /// cell has taken its new size, so the glow is made again once the tile's real size is known.
+    private var glowSource: UIImage?
+    private var glowSize: CGSize = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -228,14 +232,20 @@ final class PhotoCell: PressableCell {
         glow.frame = AmbientGlow.frame(around: contentView.bounds)
         CATransaction.commit()
         edge.layout(in: contentView.bounds, cornerRadius: Self.radius)
+        if let glowSource, contentView.bounds.size != glowSize { updateGlow(with: glowSource) }
     }
 
     private func updateGlow(with image: UIImage) {
+        glowSource = image
         guard let id = photoView.representedID else { return }
         let size = contentView.bounds.size
+        // Not laid out at its new size yet: layoutSubviews makes the glow once it is.
+        guard size.width > 0, size.height > 0, size == bounds.size else { glowSize = .zero; setNeedsLayout(); return }
+        glowSize = size
         var cached = true
         AmbientGlow.make(key: id, size: size, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
-            guard let self, self.photoView.representedID == id else { return }
+            // Dropped if the cell has since moved to another photo or size.
+            guard let self, self.photoView.representedID == id, self.glowSize == size else { return }
             AmbientGlow.show(glow, in: self.glow, fading: !cached)
         }
         cached = false
@@ -254,6 +264,8 @@ final class PhotoCell: PressableCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         glow.image = nil
+        glowSource = nil
+        glowSize = .zero
         styleEdges()
         photoView.reset()
         motion.stop()
