@@ -11,6 +11,8 @@ final class MasonryLayout: UICollectionViewLayout {
     private var attributes: [UICollectionViewLayoutAttributes] = []
     private var contentHeight: CGFloat = 0
     private var tallestItem: CGFloat = 0
+    /// The items that end a column, with nothing below them: the last one placed in each.
+    private(set) var columnEnds: Set<Int> = []
 
     /// A tile's height ratio: the photo's own shape, nudged taller or shorter by a variation picked from
     /// its identifier. Most camera photos share one shape, so without the nudge the columns line up
@@ -91,6 +93,14 @@ final class MasonryLayout: UICollectionViewLayout {
         }
         tallestItem = frames.map(\.height).max() ?? 0
         contentHeight = (frames.map(\.maxY).max() ?? 0) + spacing
+        columnEnds = Self.columnEnds(frames)
+    }
+
+    /// The indices of `frames` that end a column: in each column, by its left edge, the last one placed.
+    static func columnEnds(_ frames: [CGRect]) -> Set<Int> {
+        var last: [CGFloat: Int] = [:]
+        for (index, frame) in frames.enumerated() { last[frame.minX.rounded()] = index }
+        return Set(last.values)
     }
 
     override var collectionViewContentSize: CGSize {

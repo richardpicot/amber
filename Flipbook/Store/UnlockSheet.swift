@@ -1,0 +1,133 @@
+import UIKit
+
+/// Amber Full Version: what it opens, its price, and Restore Purchase. Shown when an album, Months or Years is
+/// chosen without it, and from Unlock Full Version in the menu. A sheet sized to its content on iPhone, and a
+/// centred form sheet on iPad.
+final class UnlockSheetController: UIViewController {
+    private let scroll = UIScrollView()
+    private let content = UIStackView()
+    private let controls: UnlockControls
+    /// Called once Amber is unlocked here, as the sheet closes.
+    private let onUnlocked: (() -> Void)?
+
+    init(controls: UnlockControls = UnlockControls(), onUnlocked: (() -> Void)? = nil) {
+        self.controls = controls
+        self.onUnlocked = onUnlocked
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .formSheet
+        if let sheet = sheetPresentationController {
+            // Just tall enough for the content on iPhone, growing to full height for large text.
+            sheet.detents = [.custom(identifier: .init("fits")) { [weak self] context in
+                self?.fittingHeight(maximum: context.maximumDetentValue)
+            }, .large()]
+            sheet.prefersGrabberVisible = false
+            sheet.preferredCornerRadius = nil
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // Partial-height sheets are Liquid Glass, and inside one the system background colours turn see-through, so
+        // the photos behind would show under the text. Fixed colours keep it solid: white, or in dark mode the grey
+        // of a raised surface (the elevated system background).
+        view.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1) : .white
+        }
+        view.accessibilityIdentifier = "unlockSheet"
+        content.axis = .vertical
+        content.alignment = .center
+        content.spacing = 10
+
+        let gem = GemView(width: 72)
+        content.addArrangedSubview(gem)
+        content.setCustomSpacing(24, after: gem)
+        let title = label(FreeTier.Copy.name, font: Typeface.rounded(26, weight: .bold, scalingLike: .title1), color: .label)
+        title.textAlignment = .center
+        title.accessibilityTraits = .header
+        content.addArrangedSubview(title)
+        let body = label(FreeTier.Copy.sheetBody, font: Typeface.rounded(.body), color: .secondaryLabel)
+        body.textAlignment = .center
+        content.addArrangedSubview(body)
+        content.setCustomSpacing(24, after: body)
+
+        let benefits = UIStackView(arrangedSubviews: FreeTier.Copy.benefits.map(Self.benefit))
+        benefits.axis = .vertical
+        benefits.alignment = .leading
+        benefits.spacing = 14
+        content.addArrangedSubview(benefits)
+        content.setCustomSpacing(32, after: benefits)
+
+        content.addArrangedSubview(controls)
+        content.setCustomSpacing(8, after: controls)
+        let terms = OnboardingPage.note(FreeTier.Copy.terms)
+        content.addArrangedSubview(terms)
+        controls.onUnlocked = { [weak self] in
+            self?.dismiss(animated: true) { self?.onUnlocked?() }
+        }
+        controls.onResize = { [weak self] in self?.sheetPresentationController?.invalidateDetents() }
+
+        let close = UIButton(configuration: .glass(), primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        close.configuration?.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        close.tintColor = .label
+        close.accessibilityLabel = "Close"
+        close.accessibilityIdentifier = "closeUnlockSheet"
+
+        view.addSubview(scroll)
+        scroll.addSubview(content)
+        view.addSubview(close)
+        for part in [scroll, content, close] as [UIView] { part.translatesAutoresizingMaskIntoConstraints = false }
+        let margin: CGFloat = 28
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 40),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
+            content.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
+            content.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
+            content.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin),
+            {
+                let fill = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin)
+                fill.priority = .defaultHigh
+                return fill
+            }(),
+            controls.widthAnchor.constraint(equalTo: content.widthAnchor),
+            body.widthAnchor.constraint(lessThanOrEqualToConstant: 300),
+            close.topAnchor.constraint(equalTo: view.topAnchor, constant: 16),
+            close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            close.widthAnchor.constraint(equalToConstant: 44),
+            close.heightAnchor.constraint(equalToConstant: 44),
+        ])
+        // iPad's form sheet takes its size from here.
+        preferredContentSize = CGSize(width: 480, height: fittingHeight(maximum: .greatestFiniteMagnitude) ?? 600)
+    }
+
+    /// The sheet's height to fit its content, or `nil` once that's taller than the screen allows, leaving the
+    /// full-height detent.
+    private func fittingHeight(maximum: CGFloat) -> CGFloat? {
+        let width = view.bounds.width > 0 ? view.bounds.width : 390
+        let height = content.systemLayoutSizeFitting(CGSize(width: min(380, width - 56), height: 0),
+                                                     withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        // The content's own margins, 40 above and 20 below, plus the home indicator.
+        let total = height + 60 + view.safeAreaInsets.bottom
+        return total < maximum ? total : nil
+    }
+
+    /// One line of what the full version opens: an amber symbol and a few words.
+    private static func benefit(_ item: (symbol: String, text: String)) -> UIView {
+        let symbol = UIImageView(image: UIImage(systemName: item.symbol))
+        symbol.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: Typeface.rounded(.body, weight: .semibold))
+        symbol.tintColor = Palette.accentForeground
+        symbol.contentMode = .center
+        symbol.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        let text = label(item.text, font: Typeface.rounded(.body, weight: .medium))
+        let row = UIStackView(arrangedSubviews: [symbol, text])
+        row.spacing = 12
+        row.alignment = .center
+        row.isAccessibilityElement = true
+        row.accessibilityLabel = item.text
+        return row
+    }
+}

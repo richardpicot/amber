@@ -272,7 +272,7 @@ final class WelcomeViewController: OnboardingPage {
 
 /// The amber gem from the app icon, on its own without the icon's tile. Cut from the rendered icon (light and
 /// dark versions), with a soft warm shadow, as if light passes through it onto the page.
-private final class GemView: UIView {
+final class GemView: UIView {
     private let image = UIImageView(image: UIImage(named: "AmberGem"))
     /// Where the sun sits in the artwork, as a share of its width and height.
     private static let sun = CGPoint(x: 0.655, y: 0.26)

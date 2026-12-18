@@ -156,6 +156,14 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         reload()
     }
 
+    /// Forgets the chosen album without reading the library again, for use before the first read: Amber
+    /// without its full version always shows the whole library.
+    func forgetSelectedAlbum() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        selectedAlbumID = nil
+        UserDefaults.standard.removeObject(forKey: Self.selectedAlbumKey)
+    }
+
     /// Shows or hides screenshots and screen recordings everywhere in the app.
     func excludeScreenCaptures(_ exclude: Bool) {
         dispatchPrecondition(condition: .onQueue(.main))

@@ -29,6 +29,13 @@
 		F954F867ECCB67DC6AD507DB /* FlipbookUITests/BrowsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD35056E320F9B94F96A4F7 /* FlipbookUITests/BrowsingTests.swift */; };
 		FE74DECD746C5F87F424F466 /* Flipbook/Support/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC2DEFB6E8AAE1DF5255B5 /* Flipbook/Support/Theme.swift */; };
 		D54E34E21577482CBAB02D20 /* Flipbook/Support/ShadowStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C8121B3B8349D893AF5767 /* Flipbook/Support/ShadowStyle.swift */; };
+		1513B7FA85A3BF1765A1733E /* Flipbook/Store/Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = F951FDB9812936E40D13B7FD /* Flipbook/Store/Store.swift */; };
+		77822C540BF09FDD919F2EF8 /* Flipbook/Store/FreeTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3FBA954D331590935AAC5F4 /* Flipbook/Store/FreeTier.swift */; };
+		88773251E13F21912A5EFBB3 /* Flipbook/Store/UnlockControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73915FD04737068D57419A63 /* Flipbook/Store/UnlockControls.swift */; };
+		632E5EA1859404C03CB27569 /* Flipbook/Store/UnlockSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B1B60847B6EA81C2E906CF6 /* Flipbook/Store/UnlockSheet.swift */; };
+		DEADA626610F6D53D44A46E0 /* Flipbook/Browsing/MorePhotosHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F4F6CF7852346B46C75C97 /* Flipbook/Browsing/MorePhotosHint.swift */; };
+		B5D44C079CA80B292727C8B4 /* FlipbookTests/StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD8D6D2678B149D3109CD138 /* FlipbookTests/StoreTests.swift */; };
+		7350B0D2F011FBFE80137DCB /* FlipbookTests/Amber.storekit in Resources */ = {isa = PBXBuildFile; fileRef = EAB8029DCD92A7E6BDA11935 /* FlipbookTests/Amber.storekit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,6 +81,13 @@
 		B2C3D4E5F60718293A4B5C6D /* Flipbook/Browsing/MasonryLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/MasonryLayout.swift; sourceTree = SOURCE_ROOT; };
 		BE470A1B2C3D4E5F60718292 /* Flipbook/Browsing/BentoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/BentoLayout.swift; sourceTree = SOURCE_ROOT; };
 		D4E5F60718293A4B5C6D7E8F /* Flipbook/Browsing/MotionPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/MotionPreviewView.swift; sourceTree = SOURCE_ROOT; };
+		F951FDB9812936E40D13B7FD /* Flipbook/Store/Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Store/Store.swift; sourceTree = SOURCE_ROOT; };
+		D3FBA954D331590935AAC5F4 /* Flipbook/Store/FreeTier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Store/FreeTier.swift; sourceTree = SOURCE_ROOT; };
+		73915FD04737068D57419A63 /* Flipbook/Store/UnlockControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Store/UnlockControls.swift; sourceTree = SOURCE_ROOT; };
+		6B1B60847B6EA81C2E906CF6 /* Flipbook/Store/UnlockSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Store/UnlockSheet.swift; sourceTree = SOURCE_ROOT; };
+		78F4F6CF7852346B46C75C97 /* Flipbook/Browsing/MorePhotosHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flipbook/Browsing/MorePhotosHint.swift; sourceTree = SOURCE_ROOT; };
+		FD8D6D2678B149D3109CD138 /* FlipbookTests/StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlipbookTests/StoreTests.swift; sourceTree = SOURCE_ROOT; };
+		EAB8029DCD92A7E6BDA11935 /* FlipbookTests/Amber.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = FlipbookTests/Amber.storekit; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +118,11 @@
 		9F280C616F13E0F8D6F24F9F /* Flipbook */ = {
 			isa = PBXGroup;
 			children = (
+				78F4F6CF7852346B46C75C97 /* Flipbook/Browsing/MorePhotosHint.swift */,
+				6B1B60847B6EA81C2E906CF6 /* Flipbook/Store/UnlockSheet.swift */,
+				73915FD04737068D57419A63 /* Flipbook/Store/UnlockControls.swift */,
+				D3FBA954D331590935AAC5F4 /* Flipbook/Store/FreeTier.swift */,
+				F951FDB9812936E40D13B7FD /* Flipbook/Store/Store.swift */,
 				5B90736286F9C7785A0FE3ED /* Flipbook/App/AppDelegate.swift */,
 				3C93CF7D0A73DA58805F87A6 /* Flipbook/App/PermissionViewController.swift */,
 				3E4BB9FE22F5443CB9205062 /* Flipbook/App/PhotoFanView.swift */,
@@ -131,6 +150,8 @@
 		A9FAB7006A3FC36E955A0118 /* FlipbookTests */ = {
 			isa = PBXGroup;
 			children = (
+				EAB8029DCD92A7E6BDA11935 /* FlipbookTests/Amber.storekit */,
+				FD8D6D2678B149D3109CD138 /* FlipbookTests/StoreTests.swift */,
 				27A7C0596131F30705C93633 /* FlipbookTests/PhotoOrganizationTests.swift */,
 			);
 			name = FlipbookTests;
@@ -271,6 +292,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7350B0D2F011FBFE80137DCB /* FlipbookTests/Amber.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -289,6 +311,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B5D44C079CA80B292727C8B4 /* FlipbookTests/StoreTests.swift in Sources */,
 				1EB7A10BFBBD52BE77D3CE52 /* FlipbookTests/PhotoOrganizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -297,6 +320,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DEADA626610F6D53D44A46E0 /* Flipbook/Browsing/MorePhotosHint.swift in Sources */,
+				632E5EA1859404C03CB27569 /* Flipbook/Store/UnlockSheet.swift in Sources */,
+				88773251E13F21912A5EFBB3 /* Flipbook/Store/UnlockControls.swift in Sources */,
+				77822C540BF09FDD919F2EF8 /* Flipbook/Store/FreeTier.swift in Sources */,
+				1513B7FA85A3BF1765A1733E /* Flipbook/Store/Store.swift in Sources */,
 				49C7BF7ACB6480DCCA435C15 /* Flipbook/App/AppDelegate.swift in Sources */,
 				8EB4566AB62B37F9CB2365BD /* Flipbook/App/PermissionViewController.swift in Sources */,
 				C610782AB4834DC7B8BDA297 /* Flipbook/App/PhotoFanView.swift in Sources */,

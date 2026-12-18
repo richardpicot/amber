@@ -169,6 +169,10 @@ final class PhotoCell: PressableCell {
     /// cell has taken its new size, so the glow is made again once the tile's real size is known.
     private var glowSource: UIImage?
     private var glowSize: CGSize = .zero
+    /// Whether the tile ends its column in the grid. Further up, the tile below covers most of a tile's glow;
+    /// at the end of a column the whole glow shows on the empty page, so it's softer there to look the same.
+    var endsColumn = false { didSet { if endsColumn != oldValue { styleEdges() } } }
+    private static let endOfColumnGlow: CGFloat = 0.5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -257,7 +261,7 @@ final class PhotoCell: PressableCell {
     private func styleEdges() {
         clip.layer.borderColor = PhotoOutline.colour(for: traitCollection)
         edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
-        glow.alpha = AmbientGlow.opacity(for: traitCollection)
+        glow.alpha = AmbientGlow.opacity(for: traitCollection) * (endsColumn ? Self.endOfColumnGlow : 1)
         glow.isHidden = glow.alpha == 0
     }
 
@@ -266,6 +270,7 @@ final class PhotoCell: PressableCell {
         glow.image = nil
         glowSource = nil
         glowSize = .zero
+        endsColumn = false
         styleEdges()
         photoView.reset()
         motion.stop()

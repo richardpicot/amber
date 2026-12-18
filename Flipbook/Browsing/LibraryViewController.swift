@@ -5,7 +5,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private enum Item {
         case photo(Photo), period(PhotoGroup)
         var photo: Photo? {
-            switch self { case .photo(let photo): return photo; case .period(let group): return group.photos.first }
+            switch self {
+            case .photo(let photo): return photo
+            case .period(let group): return group.photos.first
+            }
         }
     }
     private struct Section { let title: String; let items: [Item] }
@@ -102,17 +105,24 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func isAvailable(_ level: Timescale) -> Bool {
         switch level {
         case .all: true
-        case .months: spansMonths
-        case .years: spansYears
+        case .months: spansMonths && !isLocked
+        case .years: spansYears && !isLocked
         }
     }
     /// Months are grouped by year, with the year as a large title where the grid breaks between years. Months
     /// that all fall in one year need no year titles.
     private var showsYearTitles: Bool { scale == .months && spansYears }
+    /// Without Amber Full Version: the newest photos of the whole library, at All photos only (see `FreeTier`).
+    private var isLocked: Bool { !Store.shared.isUnlocked }
+    /// Whether the grid was last built locked, to tell an unlock or a refund from other store updates.
+    private var builtLocked = !Store.shared.isUnlocked
+    private var storeObserver: NSObjectProtocol?
+    /// Past the last free photo, in the overscroll: "Upgrade for more photos".
+    private let moreHint = MorePhotosHint()
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, autoplayObserver, deactivateObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, autoplayObserver, deactivateObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -133,6 +143,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.register(PhotoCell.self, forCellWithReuseIdentifier: "photo")
         collection.register(PeriodCell.self, forCellWithReuseIdentifier: "period")
         collection.register(YearHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "year")
+        collection.addSubview(moreHint)
         view.addSubview(collection)
         collection.pin(to: view)
         collection.topEdgeEffect.style = .soft
@@ -162,7 +173,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // photos near the start can show the first photos read before the rest arrive; anywhere else waits for
         // every photo, so Years and Months never briefly show just the latest year.
         let saved = SavedPlace.load()
-        if let level = saved.flatMap({ Timescale(rawValue: $0.level) }) { scale = level }
+        if let level = saved.flatMap({ Timescale(rawValue: $0.level) }), !isLocked { scale = level }
+        // Albums come with the full version.
+        if isLocked { library.forgetSelectedAlbum() }
+        storeObserver = NotificationCenter.default.addObserver(forName: Store.didChange, object: Store.shared, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.storeChanged() }
+        }
         restoreAnchor = saved?.photoID
         library.start(progressive: scale == .all && (saved?.index ?? 0) < PhotoLibrary.firstBatch - 50)
         // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
@@ -300,6 +316,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             collection.layoutIfNeeded()
             scrollToTop(of: id)
         }
+        updateMoreHint()
     }
 
     /// Scrolls so the photo or card holding `id` sits at the top of the grid, just below the bar, the same
@@ -452,7 +469,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // Newest on top by default, as in Instagram or Substack: the grid opens on the latest photos at the top.
         // Oldest on top is applied by the library's fetch, so years, months and photos all run forwards in time,
         // and the grid opens at the bottom on the latest photos, as in the Photos app.
-        timelinePhotos = library.photos
+        // Locked, the grid holds just the newest photos.
+        let locked = isLocked
+        builtLocked = locked
+        if locked {
+            timelinePhotos = FreeTier.free(library.photos, oldestFirst: library.oldestFirst)
+            scale = .all
+        } else {
+            timelinePhotos = library.photos
+        }
         let offset = collection.contentOffset
         let years = PhotoGrouping.groups(timelinePhotos, by: .year)
         spansYears = years.count > 1
@@ -486,6 +511,71 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateTitle()
         updateMenu()
         updateMotionPreviews()
+    }
+
+    /// Places the "Upgrade for more photos" hint just past the free photos (above them, oldest on top) and lets it
+    /// follow how far the grid is pulled past that end. Only while there are more photos than the free ones.
+    private func updateMoreHint() {
+        let shows = isLocked && isPhotoMode && scale == .all && library.photos.count > timelinePhotos.count
+        moreHint.isHidden = !shows
+        guard shows, collection.bounds.width > 0 else { return }
+        let inset = collection.adjustedContentInset
+        let content = collection.contentSize.height
+        let width = min(collection.bounds.width - 48, 360)
+        let size = moreHint.fittingSize(width: width)
+        let gap: CGFloat = 14
+        let atTop = library.oldestFirst
+        // Just past the photos; at rest it's out of sight or clear, and comes into view as the grid is pulled.
+        moreHint.frame = CGRect(x: (collection.bounds.width - size.width) / 2, y: atTop ? -gap - size.height : content + gap,
+                                width: size.width, height: size.height)
+        let top = -inset.top
+        let bottom = max(top, content + inset.bottom - collection.bounds.height)
+        let offset = collection.contentOffset.y
+        moreHint.update(overscroll: atTop ? top - offset : offset - bottom)
+    }
+
+    /// Amber Full Version was bought, restored, refunded or its price arrived.
+    private func storeChanged() {
+        updateMenu()
+        guard isLocked != builtLocked, isPhotoMode else { return }
+        if isLocked {
+            // Refunded, or no longer shared by the family: back to the whole library's newest photos.
+            if library.selectedAlbum != nil { startAtStart = true; library.selectAlbum(nil) }
+            rebuild(anchor: visibleAnchor())
+            return
+        }
+        openUpGrid()
+    }
+
+    /// After unlocking: the rest of the library appears past the free photos, without
+    /// moving the photos on screen. Oldest on top, the older photos arrive above, so the scroll position moves
+    /// with them. A cross-fade, which suits Reduce Motion too.
+    private func openUpGrid() {
+        guard !isLocked, builtLocked else { return }
+        let anchor = leadingVisiblePath().flatMap { path -> (id: String, top: CGFloat)? in
+            guard case .photo(let photo) = sections[path.section].items[path.item],
+                  let frame = collection.layoutAttributesForItem(at: path)?.frame else { return nil }
+            return (photo.id, frame.minY - collection.contentOffset.y)
+        }
+        let snapshot = view.window == nil ? nil : collection.snapshotView(afterScreenUpdates: false)
+        if let snapshot {
+            snapshot.frame = collection.frame
+            view.insertSubview(snapshot, aboveSubview: collection)
+        }
+        rebuild(keepingPosition: true)
+        if let anchor, let path = path(for: anchor.id), let frame = collection.layoutAttributesForItem(at: path)?.frame {
+            collection.setContentOffset(clampedOffset(frame.minY - anchor.top), animated: false)
+        }
+        guard let snapshot else { return }
+        UIView.animate(withDuration: Motion.fade * 2.4, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            snapshot.alpha = 0
+        } completion: { _ in snapshot.removeFromSuperview() }
+    }
+
+    /// Shows Amber Full Version: what it opens, its price and Restore Purchase.
+    private func presentUnlock() {
+        guard presentedViewController == nil else { return }
+        present(UnlockSheetController(), animated: true)
     }
 
     /// The navigation bar is clear over the page, like iOS Photos (see `AppDelegate`). In photo mode it also
@@ -535,10 +625,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         guard isPhotoMode else { return }
         // Most detailed first. Levels the photos don't span are greyed out.
         let levels = UIMenu(options: .displayInline, children: Timescale.allCases.reversed().map { level in
-            UIAction(title: level.title, image: UIImage(systemName: level.symbol),
-                     attributes: isAvailable(level) ? [] : .disabled,
-                     state: scale == level ? .on : .off) { [weak self] _ in
+            // Locked, Months and Years stay on offer, and choosing one shows what the full version opens.
+            let offered = isLocked && level != .all
+            return UIAction(title: level.title, image: UIImage(systemName: level.symbol),
+                            attributes: offered || isAvailable(level) ? [] : .disabled,
+                            state: scale == level ? .on : .off) { [weak self] _ in
                 guard let self else { return }
+                if offered { self.presentUnlock(); return }
                 self.zoom(to: level, anchor: self.visibleAnchor())
             }
         })
@@ -551,7 +644,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
         let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
-        menuButton.menu = UIMenu(children: [album, levels, settings])
+        var groups = [album, levels, settings]
+        if isLocked {
+            let unlock = UIAction(title: FreeTier.Copy.menuTitle, subtitle: Store.shared.product?.displayPrice,
+                                  image: UIImage(systemName: "lock.open")) { [weak self] _ in self?.presentUnlock() }
+            unlock.accessibilityIdentifier = "unlockMenuItem"
+            groups.append(UIMenu(options: .displayInline, children: [unlock]))
+        }
+        menuButton.menu = UIMenu(children: groups)
     }
 
     /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
@@ -633,7 +733,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                                     state: selected == nil ? .on : .off) { [weak self] _ in self?.startAtStart = true; self?.library.selectAlbum(nil) }
         let albums = library.albums.map { album in
             UIAction(title: album.title, image: UIImage(systemName: albumSymbol),
-                     state: album == selected ? .on : .off) { [weak self] _ in self?.startAtStart = true; self?.library.selectAlbum(album) }
+                     state: album == selected ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                // Albums come with the full version; the grid stays as it is.
+                if self.isLocked { self.presentUnlock(); return }
+                self.startAtStart = true
+                self.library.selectAlbum(album)
+            }
         }
         // The icon matches what's chosen: the library's when it's the whole library, an album's otherwise.
         return UIMenu(title: "Album", subtitle: selected?.title ?? "Library",
@@ -934,6 +1040,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "photo", for: indexPath) as! PhotoCell
             cell.photoView.show(photo, library: library, size: thumbnailSize(at: indexPath))
             cell.showBadge(for: photo)
+            cell.endsColumn = masonry.columnEnds.contains(indexPath.item)
+            cell.isAccessibilityElement = true
+            cell.accessibilityElementsHidden = false
             cell.accessibilityLabel = photo.accessibleTitle
             cell.accessibilityIdentifier = "photo-\(indexPath.section)-\(indexPath.item)"
             return cell
@@ -982,6 +1091,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateMotionPreviews()
+        updateMoreHint()
     }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
@@ -1026,9 +1136,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// The photo tiles among `paths`, with their thumbnail sizes. Year and month cards load their own photos.
     private func thumbnails(at paths: [IndexPath]) -> [(photo: Photo, size: CGSize)] {
         paths.compactMap { path in
-            guard sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
-                  case .photo(let photo) = sections[path.section].items[path.item] else { return nil }
-            return (photo, thumbnailSize(at: path))
+            guard sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item) else { return nil }
+            switch sections[path.section].items[path.item] {
+            case .photo(let photo): return (photo, thumbnailSize(at: path))
+            case .period: return nil
+            }
         }
     }
 

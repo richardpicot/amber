@@ -16,9 +16,9 @@ groups, products = [], []
 for name, product_type, ext in targets:
     files, sources, resources = [], [], []
     for path in sorted((root / name).rglob('*')):
-        if path.suffix not in ('.swift', '.xcassets', '.icon', '.xcprivacy') or any(p.suffix in ('.xcassets', '.icon') for p in path.parents): continue
+        if path.suffix not in ('.swift', '.xcassets', '.icon', '.xcprivacy', '.storekit') or any(p.suffix in ('.xcassets', '.icon') for p in path.parents): continue
         rel = str(path.relative_to(root))
-        kind = {'.swift':'sourcecode.swift', '.xcassets':'folder.assetcatalog', '.icon':'folder.iconcomposer.icon', '.xcprivacy':'text.xml'}[path.suffix]
+        kind = {'.swift':'sourcecode.swift', '.xcassets':'folder.assetcatalog', '.icon':'folder.iconcomposer.icon', '.xcprivacy':'text.xml', '.storekit':'text'}[path.suffix]
         files.append(obj(rel, f'isa = PBXFileReference; lastKnownFileType = {kind}; path = "{rel}"; sourceTree = SOURCE_ROOT;'))
         ref = obj('build:'+rel, f'isa = PBXBuildFile; fileRef = {uid(rel)};')
         (sources if path.suffix == '.swift' else resources).append(ref)
@@ -58,7 +58,7 @@ scheme = f'''<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="1600" version="1.3">
 <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref('Flipbook')}</BuildActionEntry></BuildActionEntries></BuildAction>
 <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables><TestableReference skipped="NO">{ref('FlipbookTests')}</TestableReference><TestableReference skipped="NO">{ref('FlipbookUITests')}</TestableReference></Testables></TestAction>
-<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Flipbook')}</BuildableProductRunnable></LaunchAction>
+<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Flipbook')}</BuildableProductRunnable><StoreKitConfigurationFileReference identifier="../../FlipbookTests/Amber.storekit"/></LaunchAction>
 <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Flipbook')}</BuildableProductRunnable></ProfileAction>
 <AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
 </Scheme>'''

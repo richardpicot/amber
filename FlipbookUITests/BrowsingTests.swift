@@ -3,11 +3,13 @@ import XCTest
 final class BrowsingTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch() -> XCUIApplication {
+    /// - Parameter unlocked: whether Amber Full Version is owned. Debug builds take it from a launch argument, so the
+    ///   browsing tests, which need years of photos, don't go through the App Store.
+    private func launch(unlocked: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         // Start from the whole library at All photos, whatever album, level or position an earlier run left.
         // A launch argument overrides the saved UserDefaults value for this launch only.
-        app.launchArguments += ["-selectedAlbumID", "", "-savedPlace", ""]
+        app.launchArguments += ["-selectedAlbumID", "", "-savedPlace", "", "-oldestFirst", "NO", "-AmberUnlocked", unlocked ? "YES" : "NO"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fullAccess = springboard.buttons["Allow Full Access"]
@@ -119,5 +121,27 @@ final class BrowsingTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Without the full version: the newest photos, then the note offering it, with Restore Purchase; Months and
+    /// the menu's Unlock Full Version open the sheet.
+    func testFreeVersionShowsTheNewestPhotosAndOffersTheRest() {
+        let app = launch(unlocked: false)
+        let grid = app.collectionViews["photoLibrary"]
+        let last = grid.cells["photo-0-39"]
+        for _ in 0..<12 where !last.exists { grid.swipeUp(velocity: .fast) }
+        XCTAssertTrue(last.exists, "The newest 40 photos show.")
+        grid.swipeUp(velocity: .fast)
+        XCTAssertFalse(grid.cells["photo-0-40"].exists, "Only the newest 40 photos show.")
+
+        // Scrolling down tucks the bar away; scrolling back up brings it and the menu back.
+        grid.swipeDown()
+        XCTAssertTrue(app.buttons["viewOptions"].waitForExistence(timeout: 3))
+        app.buttons["viewOptions"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Months")).firstMatch.tap()
+        XCTAssertTrue(app.otherElements["unlockSheet"].waitForExistence(timeout: 3), "Months opens the full version's sheet.")
+        XCTAssertTrue(app.buttons["restorePurchase"].exists)
+        app.buttons["closeUnlockSheet"].tap()
+        XCTAssertTrue(grid.waitForExistence(timeout: 3))
     }
 }

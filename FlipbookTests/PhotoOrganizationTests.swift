@@ -137,4 +137,24 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertFalse(PhotoLibrary.isScreenCapture([.photoLive, .photoHDR, .photoPanorama]))
         XCTAssertFalse(PhotoLibrary.isScreenCapture([.videoHighFrameRate, .videoTimelapse]))
     }
+
+    func testFreeTierKeepsTheNewestPhotosWhicheverWayTheyreSorted() {
+        let newestFirst = (0..<60).map { photo("p\($0)", 2026, 1) }
+        let free = FreeTier.free(newestFirst, oldestFirst: false)
+        XCTAssertEqual(free.map(\.id), newestFirst.prefix(FreeTier.photoLimit).map(\.id))
+        // Oldest on top, the newest photos are the last ones.
+        let reversed = FreeTier.free(Array(newestFirst.reversed()), oldestFirst: true)
+        XCTAssertEqual(reversed.map(\.id), free.reversed().map(\.id))
+        // A small library is all free.
+        XCTAssertEqual(FreeTier.free(Array(newestFirst.prefix(10)), oldestFirst: false).count, 10)
+    }
+
+    func testTheLastTileInEachColumnEndsIt() {
+        let frames = MasonryLayout.frames(ratios: [1, 1.5, 1, 1, 1.2, 0.8], width: 390, columns: 2, spacing: 8)
+        let ends = MasonryLayout.columnEnds(frames)
+        XCTAssertEqual(ends.count, 2)
+        for index in ends {
+            XCTAssertFalse(frames.indices.contains { $0 > index && frames[$0].minX == frames[index].minX }, "Nothing sits below a column's end.")
+        }
+    }
 }
