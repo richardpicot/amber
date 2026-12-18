@@ -127,7 +127,9 @@ enum PhotoOutline {
         CATransaction.commit()
     }
 
-    func style(dark: Bool, pressed: Bool) {
+    /// With `flat`, the wider shadow is left out, so a locked card sits flatter on the page with just its ring
+    /// and close shadow.
+    func style(dark: Bool, pressed: Bool, flat: Bool = false) {
         let values = ShadowStyle.values
         let strength = Float(pressed ? values.pressedFactor : 1)
         if dark {
@@ -141,7 +143,7 @@ enum PhotoOutline {
             ring.shadowOpacity = strength * Float(values.ringOpacity)
         }
         near.shadowOpacity = dark ? 0 : strength * Float(values.nearOpacity)
-        far.shadowOpacity = dark ? 0 : strength * Float(values.farOpacity)
+        far.shadowOpacity = dark || flat ? 0 : strength * Float(values.farOpacity)
     }
 }
 
@@ -314,6 +316,9 @@ final class PeriodCell: PressableCell {
     private let glow = UIImageView()
     private var glowKey: String?
     private var glowPending = false
+    /// On a locked card, a wash of the border's colour over the photos, so they look faded while the card itself
+    /// stays solid on the page.
+    private let veil = UIView()
     /// Only the card and its shadows press in; the title underneath stays put.
     override var pressedViews: [UIView] { [card, shadow, glow] }
     private var tiles: [PhotoImageView] = []
@@ -373,6 +378,12 @@ final class PeriodCell: PressableCell {
         // Above the photos, which are added later as subviews.
         outline.zPosition = 1
         mosaic.layer.addSublayer(outline)
+        // Over the photos, under their outline.
+        veil.backgroundColor = card.backgroundColor?.withAlphaComponent(Self.veilOpacity)
+        veil.layer.zPosition = 0.5
+        veil.isUserInteractionEnabled = false
+        veil.isHidden = true
+        mosaic.addSubview(veil)
         sheen.colors = [UIColor.white.withAlphaComponent(Self.sheenTop).cgColor, UIColor.white.withAlphaComponent(Self.sheenBottom).cgColor]
         sheenLine.fillColor = nil
         sheenLine.strokeColor = UIColor.black.cgColor
@@ -402,6 +413,7 @@ final class PeriodCell: PressableCell {
         card.center = CGPoint(x: width / 2, y: height / 2)
         mosaic.frame = card.bounds.insetBy(dx: border, dy: border)
         mosaic.layer.cornerRadius = innerRadius
+        veil.frame = mosaic.bounds
         shadow.bounds = card.bounds
         shadow.center = card.center
         let glowFrame = AmbientGlow.frame(around: card.bounds)
@@ -453,7 +465,11 @@ final class PeriodCell: PressableCell {
         glow.alpha = AmbientGlow.opacity(for: traitCollection)
         glow.isHidden = glow.alpha == 0
         sheen.isHidden = traitCollection.userInterfaceStyle != .dark
-        edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown)
+        // A locked card keeps its ring and close shadow but loses the wider, soft and coloured ones, so it sits
+        // flatter.
+        glow.isHidden = glow.isHidden || locked
+        shadow.layer.shadowOpacity = locked ? 0 : Float(ShadowStyle.values.softOpacity)
+        edge.style(dark: traitCollection.userInterfaceStyle == .dark, pressed: isPressedDown, flat: locked)
     }
 
     override func prepareForReuse() {
@@ -465,6 +481,21 @@ final class PeriodCell: PressableCell {
     }
 
     /// Shows a year, or with `months`, a month, as a card of photos from across it.
+    /// Without the full version, a card with none of the free photos has faded photos, a fainter name and none of
+    /// its larger shadows, and tapping it offers the
+    /// full version.
+    var locked = false {
+        didSet {
+            veil.isHidden = !locked
+            title.textColor = locked ? .tertiaryLabel : .label
+            styleEdges()
+            accessibilityHint = locked ? lockedHint : openHint
+        }
+    }
+    private static let veilOpacity: CGFloat = 0.6
+    private var openHint: String?
+    private var lockedHint: String?
+
     func configure(_ group: PhotoGroup, library: PhotoLibrary, months: Bool) {
         self.library = library
         // Set first: the title's size decides how tall the photos are, and so what size they're requested at.
@@ -481,7 +512,9 @@ final class PeriodCell: PressableCell {
         title.text = months ? date?.formatted(.dateTime.month(.wide)) ?? group.title : group.title
         let spoken = months ? date?.formatted(.dateTime.month(.wide).year()) ?? group.title : group.title
         accessibilityLabel = "\(spoken), \(count)"
-        accessibilityHint = months ? "Show photos from this month" : "Explore this year"
+        openHint = months ? "Show photos from this month" : "Explore this year"
+        lockedHint = months ? "Shows how to unlock this month" : "Shows how to unlock this year"
+        accessibilityHint = locked ? lockedHint : openHint
     }
 
     /// Lays out and loads `picks` in the card's bento, the first as the feature photo.

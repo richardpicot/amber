@@ -34,7 +34,7 @@ final class MorePhotosHint: UIView {
         stack.addArrangedSubview(label)
         stack.addArrangedSubview(emoji)
         addSubview(stack)
-        // VoiceOver can't pull past the end; Unlock Full Version in the menu offers the same.
+        // VoiceOver can't pull past the end; Unlock your library in the menu offers the same.
         accessibilityElementsHidden = true
         registerForTraitChanges([UITraitAccessibilityContrast.self]) { (hint: MorePhotosHint, _) in hint.style() }
         style()

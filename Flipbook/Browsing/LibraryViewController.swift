@@ -80,6 +80,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private lazy var openFeedback = UIImpactFeedbackGenerator(style: .light, view: collection)
     private var lastWidth: CGFloat = 0
     private var timelinePhotos: [Photo] = []
+    /// Locked, the photos that are free to see. A year or month card is open if any of its photos are.
+    private var freeIDs: Set<String> = []
+    /// Whether a card's photos can be seen: always with the full version, and locked when any of them are free.
+    private func isOpen(_ photos: [Photo]) -> Bool { !isLocked || photos.contains { freeIDs.contains($0.id) } }
+    /// The photo a card zooms in to: its first one that can be seen.
+    private func entry(to group: PhotoGroup) -> Photo? { group.photos.first { !isLocked || freeIDs.contains($0.id) } }
     private var scrollToStartOnLayout = false
     /// True while the zoom between years, months and all photos is animating, so a pinch can't stack zooms.
     private var isZooming = false
@@ -105,19 +111,19 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func isAvailable(_ level: Timescale) -> Bool {
         switch level {
         case .all: true
-        case .months: spansMonths && !isLocked
-        case .years: spansYears && !isLocked
+        case .months: spansMonths
+        case .years: spansYears
         }
     }
     /// Months are grouped by year, with the year as a large title where the grid breaks between years. Months
     /// that all fall in one year need no year titles.
     private var showsYearTitles: Bool { scale == .months && spansYears }
-    /// Without Amber Full Version: the newest photos of the whole library, at All photos only (see `FreeTier`).
+    /// Without Full Library: the newest photos of the whole library, at All photos only (see `FreeTier`).
     private var isLocked: Bool { !Store.shared.isUnlocked }
     /// Whether the grid was last built locked, to tell an unlock or a refund from other store updates.
     private var builtLocked = !Store.shared.isUnlocked
     private var storeObserver: NSObjectProtocol?
-    /// Past the last free photo, in the overscroll: "Upgrade for more photos".
+    /// Past the last free photo, in the overscroll: "Upgrade for older photos".
     private let moreHint = MorePhotosHint()
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
@@ -173,7 +179,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // photos near the start can show the first photos read before the rest arrive; anywhere else waits for
         // every photo, so Years and Months never briefly show just the latest year.
         let saved = SavedPlace.load()
-        if let level = saved.flatMap({ Timescale(rawValue: $0.level) }), !isLocked { scale = level }
+        if let level = saved.flatMap({ Timescale(rawValue: $0.level) }) { scale = level }
         // Albums come with the full version.
         if isLocked { library.forgetSelectedAlbum() }
         storeObserver = NotificationCenter.default.addObserver(forName: Store.didChange, object: Store.shared, queue: .main) { [weak self] _ in
@@ -469,17 +475,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // Newest on top by default, as in Instagram or Substack: the grid opens on the latest photos at the top.
         // Oldest on top is applied by the library's fetch, so years, months and photos all run forwards in time,
         // and the grid opens at the bottom on the latest photos, as in the Photos app.
-        // Locked, the grid holds just the newest photos.
+        // Locked, All photos holds just the newest photos. Years and Months still show the whole library, as
+        // dimmed cards that offer the full version, so people see what it opens.
         let locked = isLocked
         builtLocked = locked
-        if locked {
-            timelinePhotos = FreeTier.free(library.photos, oldestFirst: library.oldestFirst)
-            scale = .all
-        } else {
-            timelinePhotos = library.photos
-        }
+        timelinePhotos = locked ? FreeTier.free(library.photos, oldestFirst: library.oldestFirst) : library.photos
+        freeIDs = locked ? Set(timelinePhotos.map(\.id)) : []
         let offset = collection.contentOffset
-        let years = PhotoGrouping.groups(timelinePhotos, by: .year)
+        let years = PhotoGrouping.groups(library.photos, by: .year)
         spansYears = years.count > 1
         spansMonths = spansYears || (years.first.map { PhotoGrouping.groups($0.photos, by: .month).count > 1 } ?? false)
         // A level the photos don't span falls back to the next more detailed one: years to months to all. Not
@@ -513,7 +516,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         updateMotionPreviews()
     }
 
-    /// Places the "Upgrade for more photos" hint just past the free photos (above them, oldest on top) and lets it
+    /// Places the "Upgrade for older photos" hint just past the free photos (above them, oldest on top) and lets it
     /// follow how far the grid is pulled past that end. Only while there are more photos than the free ones.
     private func updateMoreHint() {
         let shows = isLocked && isPhotoMode && scale == .all && library.photos.count > timelinePhotos.count
@@ -534,7 +537,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         moreHint.update(overscroll: atTop ? top - offset : offset - bottom)
     }
 
-    /// Amber Full Version was bought, restored, refunded or its price arrived.
+    /// Full Library was bought, restored, refunded or its price arrived.
     private func storeChanged() {
         updateMenu()
         guard isLocked != builtLocked, isPhotoMode else { return }
@@ -572,7 +575,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         } completion: { _ in snapshot.removeFromSuperview() }
     }
 
-    /// Shows Amber Full Version: what it opens, its price and Restore Purchase.
+    /// Shows Full Library: what it opens, its price and Restore Purchase.
     private func presentUnlock() {
         guard presentedViewController == nil else { return }
         present(UnlockSheetController(), animated: true)
@@ -625,13 +628,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         guard isPhotoMode else { return }
         // Most detailed first. Levels the photos don't span are greyed out.
         let levels = UIMenu(options: .displayInline, children: Timescale.allCases.reversed().map { level in
-            // Locked, Months and Years stay on offer, and choosing one shows what the full version opens.
-            let offered = isLocked && level != .all
-            return UIAction(title: level.title, image: UIImage(systemName: level.symbol),
-                            attributes: offered || isAvailable(level) ? [] : .disabled,
-                            state: scale == level ? .on : .off) { [weak self] _ in
+            UIAction(title: level.title, image: UIImage(systemName: level.symbol),
+                     attributes: isAvailable(level) ? [] : .disabled,
+                     state: scale == level ? .on : .off) { [weak self] _ in
                 guard let self else { return }
-                if offered { self.presentUnlock(); return }
                 self.zoom(to: level, anchor: self.visibleAnchor())
             }
         })
@@ -646,7 +646,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
         var groups = [album, levels, settings]
         if isLocked {
-            let unlock = UIAction(title: FreeTier.Copy.menuTitle, subtitle: Store.shared.product?.displayPrice,
+            let unlock = UIAction(title: FreeTier.Copy.menuTitle, subtitle: FreeTier.Copy.menuSubtitle(price: Store.shared.product?.displayPrice),
                                   image: UIImage(systemName: "lock.open")) { [weak self] _ in self?.presentUnlock() }
             unlock.accessibilityIdentifier = "unlockMenuItem"
             groups.append(UIMenu(options: .displayInline, children: [unlock]))
@@ -1049,6 +1049,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         case .period(let group):
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "period", for: indexPath) as! PeriodCell
             cell.configure(group, library: library, months: scale == .months)
+            cell.locked = !isOpen(group.photos)
             cell.accessibilityIdentifier = "period-\(indexPath.section)-\(indexPath.item)"
             return cell
         }
@@ -1066,8 +1067,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
         switch sections[indexPath.section].items[indexPath.item] {
         case .period(let group):
-            // Zoom into this card, starting at its first month or first photo.
-            zoom(to: scale == .years ? .months : .all, anchor: group.photos.first?.id)
+            // Locked, a card with none of the free photos offers the full version instead of opening.
+            guard isOpen(group.photos) else { presentUnlock(); return }
+            // Zoom into this card, starting at its first month or first photo that can be seen.
+            zoom(to: scale == .years ? .months : .all, anchor: entry(to: group)?.id)
         case .photo(let photo):
             // The tile's thumbnail is already loaded and sharper than PhotoKit's quick first image.
             let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image
@@ -1102,6 +1105,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "year", for: indexPath) as! YearHeader
         header.title.text = sections[indexPath.section].title
+        // A year with none of the free photos has a fainter title, like its months' names.
+        header.title.textColor = sections[indexPath.section].items.contains { item in
+            if case .period(let group) = item { return isOpen(group.photos) } else { return true }
+        } ? .label : .tertiaryLabel
         return header
     }
 

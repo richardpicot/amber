@@ -3,7 +3,7 @@ import XCTest
 final class BrowsingTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    /// - Parameter unlocked: whether Amber Full Version is owned. Debug builds take it from a launch argument, so the
+    /// - Parameter unlocked: whether Full Library is owned. Debug builds take it from a launch argument, so the
     ///   browsing tests, which need years of photos, don't go through the App Store.
     private func launch(unlocked: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
@@ -123,23 +123,28 @@ final class BrowsingTests: XCTestCase {
         add(attachment)
     }
 
-    /// Without the full version: the newest photos, then the note offering it, with Restore Purchase; Months and
-    /// the menu's Unlock Full Version open the sheet.
+    /// Without the full version: the newest photos, then the note offering it, with Restore Purchase; Months shows
+    /// the oldest months dimmed, and tapping one opens the sheet.
     func testFreeVersionShowsTheNewestPhotosAndOffersTheRest() {
         let app = launch(unlocked: false)
         let grid = app.collectionViews["photoLibrary"]
-        let last = grid.cells["photo-0-39"]
-        for _ in 0..<12 where !last.exists { grid.swipeUp(velocity: .fast) }
-        XCTAssertTrue(last.exists, "The newest 40 photos show.")
+        let last = grid.cells["photo-0-49"]
+        for _ in 0..<15 where !last.exists { grid.swipeUp(velocity: .fast) }
+        XCTAssertTrue(last.exists, "The newest 50 photos show.")
         grid.swipeUp(velocity: .fast)
-        XCTAssertFalse(grid.cells["photo-0-40"].exists, "Only the newest 40 photos show.")
+        XCTAssertFalse(grid.cells["photo-0-50"].exists, "Only the newest 50 photos show.")
 
         // Scrolling down tucks the bar away; scrolling back up brings it and the menu back.
         grid.swipeDown()
         XCTAssertTrue(app.buttons["viewOptions"].waitForExistence(timeout: 3))
         app.buttons["viewOptions"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Months")).firstMatch.tap()
-        XCTAssertTrue(app.otherElements["unlockSheet"].waitForExistence(timeout: 3), "Months opens the full version's sheet.")
+        // The oldest month has none of the newest photos, so it's dimmed and offers the full version.
+        let months = grid.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "period-"))
+        XCTAssertTrue(months.firstMatch.waitForExistence(timeout: 5), "Months shows the whole library's months.")
+        for _ in 0..<12 { grid.swipeUp(velocity: .fast) }
+        months.element(boundBy: months.count - 1).tap()
+        XCTAssertTrue(app.otherElements["unlockSheet"].waitForExistence(timeout: 3), "A locked month card opens the full version's sheet.")
         XCTAssertTrue(app.buttons["restorePurchase"].exists)
         app.buttons["closeUnlockSheet"].tap()
         XCTAssertTrue(grid.waitForExistence(timeout: 3))

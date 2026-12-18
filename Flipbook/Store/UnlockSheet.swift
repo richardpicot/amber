@@ -1,7 +1,7 @@
 import UIKit
 
-/// Amber Full Version: what it opens, its price, and Restore Purchase. Shown when an album, Months or Years is
-/// chosen without it, and from Unlock Full Version in the menu. A sheet sized to its content on iPhone, and a
+/// Full Library: what it opens, its price, and Restore Purchase. Shown when an album is chosen or a Years or
+/// Months card is tapped without it, and from Unlock your library in the menu. A sheet sized to its content on iPhone, and a
 /// centred form sheet on iPad.
 final class UnlockSheetController: UIViewController {
     private let scroll = UIScrollView()
@@ -16,10 +16,11 @@ final class UnlockSheetController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .formSheet
         if let sheet = sheetPresentationController {
-            // Just tall enough for the content on iPhone, growing to full height for large text.
+            // One height, just tall enough for the content, so the sheet doesn't drag up any taller. With large text
+            // it stops at full height and the content scrolls.
             sheet.detents = [.custom(identifier: .init("fits")) { [weak self] context in
-                self?.fittingHeight(maximum: context.maximumDetentValue)
-            }, .large()]
+                min(self?.fittingHeight() ?? context.maximumDetentValue, context.maximumDetentValue)
+            }]
             sheet.prefersGrabberVisible = false
             sheet.preferredCornerRadius = nil
         }
@@ -57,6 +58,11 @@ final class UnlockSheetController: UIViewController {
         benefits.spacing = 14
         content.addArrangedSubview(benefits)
         content.setCustomSpacing(32, after: benefits)
+        // Takes any spare height, so the buttons and the line under them always sit at the bottom of the sheet.
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow - 1, for: .vertical)
+        content.addArrangedSubview(spacer)
+        content.setCustomSpacing(0, after: spacer)
 
         content.addArrangedSubview(controls)
         content.setCustomSpacing(8, after: controls)
@@ -83,8 +89,8 @@ final class UnlockSheetController: UIViewController {
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 40),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Self.topMargin),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Self.bottomMargin),
             content.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
             content.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin),
@@ -93,6 +99,8 @@ final class UnlockSheetController: UIViewController {
                 fill.priority = .defaultHigh
                 return fill
             }(),
+            // At least as tall as the sheet, less its margins, so the spacer can push the buttons down.
+            content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.safeAreaLayoutGuide.heightAnchor, constant: -Self.topMargin - Self.bottomMargin),
             controls.widthAnchor.constraint(equalTo: content.widthAnchor),
             body.widthAnchor.constraint(lessThanOrEqualToConstant: 300),
             close.topAnchor.constraint(equalTo: view.topAnchor, constant: 16),
@@ -101,18 +109,19 @@ final class UnlockSheetController: UIViewController {
             close.heightAnchor.constraint(equalToConstant: 44),
         ])
         // iPad's form sheet takes its size from here.
-        preferredContentSize = CGSize(width: 480, height: fittingHeight(maximum: .greatestFiniteMagnitude) ?? 600)
+        preferredContentSize = CGSize(width: 480, height: fittingHeight() + 20)
     }
 
-    /// The sheet's height to fit its content, or `nil` once that's taller than the screen allows, leaving the
-    /// full-height detent.
-    private func fittingHeight(maximum: CGFloat) -> CGFloat? {
+    /// Space above the gem, and below the line under the buttons, above the home indicator's area.
+    private static let topMargin: CGFloat = 40, bottomMargin: CGFloat = 8
+
+    /// The sheet's height to fit its content.
+    private func fittingHeight() -> CGFloat {
         let width = view.bounds.width > 0 ? view.bounds.width : 390
         let height = content.systemLayoutSizeFitting(CGSize(width: min(380, width - 56), height: 0),
                                                      withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-        // The content's own margins, 40 above and 20 below, plus the home indicator.
-        let total = height + 60 + view.safeAreaInsets.bottom
-        return total < maximum ? total : nil
+        // A custom detent's height leaves out the home indicator's area below it, which the system adds.
+        return height + Self.topMargin + Self.bottomMargin
     }
 
     /// One line of what the full version opens: an amber symbol and a few words.

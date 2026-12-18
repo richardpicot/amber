@@ -21,12 +21,12 @@
       "localizations" : [
         {
           "description" : "Every photo, album, month and year.",
-          "displayName" : "Amber Full Version",
+          "displayName" : "Full Library",
           "locale" : "en_GB"
         }
       ],
       "productID" : "amber.fullversion",
-      "referenceName" : "Amber Full Version",
+      "referenceName" : "Full Library",
       "type" : "NonConsumable"
     }
   ],

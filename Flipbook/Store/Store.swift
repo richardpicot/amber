@@ -1,7 +1,7 @@
 import StoreKit
 import UIKit
 
-/// Amber Full Version: the one in-app purchase. A non-consumable, bought once and kept for good, on every device
+/// Full Library: the one in-app purchase. A non-consumable, bought once and kept for good, on every device
 /// signed in to the buyer's Apple Account and, through Family Sharing, by their family.
 ///
 /// The App Store is the source of truth. `Transaction.currentEntitlements` lists what's owned, and works offline
@@ -12,7 +12,7 @@ import UIKit
     static let fullVersionID = "amber.fullversion"
     static let didChange = Notification.Name("AmberStoreDidChange")
 
-    /// Whether Amber Full Version is owned: bought, restored, or shared by the family.
+    /// Whether Full Library is owned: bought, restored, or shared by the family.
     private(set) var isUnlocked: Bool {
         didSet {
             guard isUnlocked != oldValue else { return }
@@ -85,7 +85,7 @@ import UIKit
         notify()
     }
 
-    /// Buys Amber Full Version. Apple's confirmation sheet shows in `scene`, the window the person is using.
+    /// Buys Full Library. Apple's confirmation sheet shows in `scene`, the window the person is using.
     func purchase(confirmIn scene: UIScene) async throws -> PurchaseOutcome {
         if product == nil { await loadProduct() }
         guard let product else { throw StoreError.unavailable }

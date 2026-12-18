@@ -2,7 +2,7 @@ import StoreKitTest
 import XCTest
 @testable import Flipbook
 
-/// Amber Full Version against the local StoreKit configuration, `Amber.storekit`, with no App Store involved.
+/// Full Library against the local StoreKit configuration, `Amber.storekit`, with no App Store involved.
 @MainActor
 final class StoreTests: XCTestCase {
     private var session: SKTestSession!

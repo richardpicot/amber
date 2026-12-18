@@ -2,7 +2,7 @@ import StoreKit
 import UIKit
 
 /// The buy button, a line of status under it, and Restore Purchase. Shared by the note under the free photos and
-/// the Full Version sheet, so buying behaves the same from both: one tap shows Apple's own confirmation sheet, and
+/// the unlock sheet, so buying behaves the same from both: one tap shows Apple's own confirmation sheet, and
 /// the controls say what happened. They follow `Store`, so a purchase finishing elsewhere, such as an Ask to Buy
 /// approval, shows here too.
 final class UnlockControls: UIStackView {
@@ -130,7 +130,7 @@ final class UnlockControls: UIStackView {
 
     /// Lets the thank-you show for a moment before whatever holds the controls moves on.
     private func finish() {
-        UIAccessibility.post(notification: .announcement, argument: FreeTier.Copy.thanks)
+        UIAccessibility.post(notification: .announcement, argument: FreeTier.Copy.thanksSpoken)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.onUnlocked?() }
     }
 }
