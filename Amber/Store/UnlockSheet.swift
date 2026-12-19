@@ -55,7 +55,8 @@ final class UnlockSheetController: UIViewController {
             traits.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1) : .white
         }
         view.accessibilityIdentifier = "unlockSheet"
-        // The soft scroll edge under the Close button fades the words into the scroll view's own background.
+        // The soft scroll edge under the Close button fades the words into the scroll view's own background. It
+        // shows only when the sheet scrolls, as with large text (see `viewDidLayoutSubviews`).
         scroll.backgroundColor = view.backgroundColor
         scroll.topEdgeEffect.style = .soft
         content.axis = .vertical
@@ -154,8 +155,8 @@ final class UnlockSheetController: UIViewController {
     private static let closeTop: CGFloat = 16
     private static let closeSize: CGFloat = 44
     private static let closeBottom: CGFloat = 8
-    /// Space above the gem: the height of the strip, so the gem starts clear of the soft scroll edge behind it
-    /// rather than under its blur.
+    /// Space above the gem: the height of the strip, so the gem starts below the Close button rather than
+    /// level with it.
     private static let topMargin: CGFloat = closeTop + closeSize + closeBottom
     private var bottom: NSLayoutConstraint!
     private var minimumHeight: NSLayoutConstraint!
@@ -177,6 +178,16 @@ final class UnlockSheetController: UIViewController {
         super.viewWillLayoutSubviews()
         bottom.constant = -bottomMargin
         minimumHeight.constant = -Self.topMargin - bottomMargin
+    }
+
+    /// The soft scroll edge reaches past the strip, over the gem. It's only needed when the words can scroll up
+    /// under the Close button, so it's hidden whenever everything fits.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // The scroll view measures its content in its own layout pass, which otherwise comes after this one.
+        scroll.layoutIfNeeded()
+        let visible = scroll.bounds.height - scroll.adjustedContentInset.top - scroll.adjustedContentInset.bottom
+        scroll.topEdgeEffect.isHidden = scroll.contentSize.height <= visible + 1
     }
 
     /// The sheet's height to fit its content.
