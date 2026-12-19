@@ -488,12 +488,7 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
             video.pin(to: photoView)
             self.video = video
         }
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-        doubleTap.numberOfTapsRequired = 2
-        scroll.addGestureRecognizer(doubleTap)
-        // Waits to rule out a double tap, so zooming in doesn't also flash the controls.
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
-        singleTap.require(toFail: doubleTap)
         scroll.addGestureRecognizer(singleTap)
         if photo.isLive {
             // As in Photos: press and hold a Live Photo to play its motion again.
@@ -514,8 +509,14 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         guard requestedSize != scroll.bounds.size else { return }
         requestedSize = scroll.bounds.size
         scroll.setZoomScale(1, animated: false)
-        photoView.frame = scroll.bounds
-        scroll.contentSize = scroll.bounds.size
+        // The zoomable view is exactly the photo's fitted size, not the whole screen, so pinching and panning
+        // stay within the photo rather than reaching into the black bars around it. Insets centre it.
+        let shape = photo.width > 0 && photo.height > 0 ? CGSize(width: photo.width, height: photo.height) : scroll.bounds.size
+        let fitted = AVMakeRect(aspectRatio: shape, insideRect: scroll.bounds).size
+        photoView.frame = CGRect(origin: .zero, size: CGSize(width: fitted.width.rounded(), height: fitted.height.rounded()))
+        scroll.contentSize = photoView.frame.size
+        centrePhoto()
+        scroll.contentOffset = CGPoint(x: -scroll.contentInset.left, y: -scroll.contentInset.top)
         // Exactly the screen's pixels: smaller to download from iCloud than the extra detail zooming needs,
         // which is fetched only when someone zooms in. The viewer preheats neighbours at this same size.
         let scale = traitCollection.displayScale
@@ -525,12 +526,33 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         placeholder = nil
     }
 
-    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        guard scale > 1.05, !requestedZoomDetail else { return }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { centrePhoto() }
+
+    /// Keeps the photo centred while it's smaller than the screen in either direction, such as a wide photo's
+    /// height before it's zoomed in far enough to fill it.
+    private func centrePhoto() {
+        let horizontal = max(0, (scroll.bounds.width - scroll.contentSize.width) / 2)
+        let vertical = max(0, (scroll.bounds.height - scroll.contentSize.height) / 2)
+        scroll.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+    }
+
+    /// Fetches the extra detail as soon as a pinch starts, so the photo sharpens while it's held enlarged.
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        guard !requestedZoomDetail else { return }
         requestedZoomDetail = true
         let pixels = traitCollection.displayScale * 3
         photoView.show(photo, library: library, size: CGSize(width: scroll.bounds.width * pixels, height: scroll.bounds.height * pixels),
                        fullSize: true, progress: { [weak self] progress in self?.imageProgress = progress })
+    }
+
+    /// Pinching enlarges the photo only while it's held: letting go springs it back to the whole photo, so a
+    /// photo or video never stays zoomed in.
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        guard scale != 1 else { return }
+        if UIAccessibility.isReduceMotionEnabled { scroll.setZoomScale(1, animated: false); return }
+        UIView.animate(springDuration: 0.28, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.scroll.zoomScale = 1
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -588,14 +610,6 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
 
     @objc private func singleTapped() { onTap?() }
 
-    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
-        if scroll.zoomScale > 1.01 { scroll.setZoomScale(1, animated: !UIAccessibility.isReduceMotionEnabled) }
-        else {
-            let point = gesture.location(in: photoView)
-            let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
-            scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: !UIAccessibility.isReduceMotionEnabled)
-        }
-    }
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
         if direction == .left { return onNext?() ?? false }
         if direction == .right { return onPrevious?() ?? false }
