@@ -19,7 +19,7 @@ The layout adapts to iPad widths. The initial design and interaction testing foc
 
 ## Purchases
 
-Amber is free, with one in-app purchase: **Full Library** (`amber.fullversion`), a non-consumable bought once for £4.99 (UK storefront), shared through Family Sharing.
+Amber is free, with one in-app purchase: **Full Library** (`amber.fullversion`), a non-consumable bought once for £2.99 (UK storefront), shared through Family Sharing.
 
 - **Free:** the 50 most recent photos of the whole library at All photos, whichever way the grid is sorted. The grid ends at the last of them; pulling on past that end fades in a quiet "Upgrade for older photos", and once it's in view a 🔒 pops in beside it, as Slack does at the end of a chat. Oldest on top, the free photos end at the top, so it shows when pulling down there. VoiceOver can't pull past the end, so the menu's Unlock your library offers the same. The photo viewer only pages through the free photos.
 - **Full Library:** every photo, every album, and Months and Years. Without it, Years and Months still open, from the menu, a pinch or an edge swipe, showing the whole library. A card with any of the free photos opens as usual, at its first free photo; the rest have their photos faded under a wash of the card's colour, their names in a fainter grey and only their hairline ring and close shadow, and a year's title is fainter too when the whole year has none. Tapping a faded card opens the unlock sheet (its price, what it opens, Restore Purchase) instead of zooming in. Every album except Library stays in the menu and opens the sheet too, and the menu also offers Unlock your library.

@@ -38,7 +38,7 @@ Patterns worth knowing:
 1. **Promise "can't change", not "can't see".** Someone using Amber can still browse the whole library, and the menu lets them switch from an album back to Library. The honest way to limit what someone sees is iOS's Selected Photos access, so the copy points to that.
 2. **Stay out of the Kids category.** I believe Kids category apps need a parental gate before any purchase (App Review Guidelines 1.3), and the unlock sheet doesn't have one. Worth checking against the current guidelines. List under Photo & Video with a 4+ age rating instead.
 3. **Mention Guided Access.** Amber doesn't stop someone leaving the app. Most competitors' listings point to Guided Access for that.
-4. **Pricing.** £4.99 is at the top of the range. It matches Peek-a-View, the only proven competitor, so keep it for now and lower it later if it doesn't sell.
+4. **Pricing.** £2.99, in the middle of the range: below Peek-a-View ($4.99) and Picture Book ($3.99), level with Little Eyes Gallery and KidleWinks.
 
 ## Welcome screen (shipped)
 
