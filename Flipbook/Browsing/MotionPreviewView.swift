@@ -32,6 +32,13 @@ enum VideoSound {
         }
     }
 
+    /// Sets the muted category before anything can play. The system's default category stops other apps'
+    /// audio as soon as any player starts, even a muted one, so it must never be in place when a preview starts.
+    static func prepareAtLaunch() {
+        isAudible = false
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
+
     private static let sessionQueue = DispatchQueue(label: "app.flipbook.audio", qos: .userInitiated)
 }
 

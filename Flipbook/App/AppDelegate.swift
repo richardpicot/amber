@@ -6,6 +6,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // Starts listening for purchases straight away, so an Ask to Buy approval or a refund that arrives at
         // launch isn't missed.
         _ = Store.shared
+        // Muted videos and previews must never stop someone's music or podcast.
+        VideoSound.prepareAtLaunch()
         return true
     }
 
