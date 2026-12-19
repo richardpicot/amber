@@ -150,6 +150,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.delegate = self
         collection.prefetchDataSource = self
         collection.contentInset.bottom = 28
+        // Month and year cards keep clear of a side safe area, such as the vertical status bar on iPhone Duo. All
+        // photos runs edge to edge underneath it, as in Photos.
+        layout.sectionInsetReference = .fromSafeArea
         collection.accessibilityIdentifier = "photoLibrary"
         collection.register(PhotoCell.self, forCellWithReuseIdentifier: "photo")
         collection.register(PeriodCell.self, forCellWithReuseIdentifier: "period")
@@ -324,6 +327,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         stopMotionPreviews()
+    }
+
+    /// Months and Years keep clear of a side safe area, which can come and go without the width changing, as when
+    /// iPhone Duo's vertical status bar moves between screens, so the cards lay out again whenever it changes.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        collection.collectionViewLayout.invalidateLayout()
     }
 
     override func viewDidLayoutSubviews() {
@@ -1153,7 +1163,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 return (cell.clip, cell.shadow)
             }
             // The viewer animates its own opening, out of the tile.
-            present(viewer, animated: false)
+            present(viewer.presentable(), animated: false)
             stopMotionPreviews()
         }
     }
@@ -1179,7 +1189,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let width = collectionView.bounds.width
+        let width = collectionView.bounds.width - collectionView.safeAreaInsets.left - collectionView.safeAreaInsets.right
         // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes. Years are one
         // full-width column of wide cards (two on iPad); months are two columns of square cards (three on iPad).
         let years = scale == .years

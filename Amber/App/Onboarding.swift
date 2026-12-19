@@ -91,6 +91,9 @@ class OnboardingPage: UIViewController {
     var centresContent = false
     private let scroll = UIScrollView()
     private static let margin: CGFloat = 24
+    /// The widest the words and the button get, so lines stay easy to read on wide screens such as iPhone Duo's
+    /// inner screen and iPad. Every iPhone screen is narrower than this once its margins are taken off.
+    private static let maximumWidth: CGFloat = 440
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -107,17 +110,29 @@ class OnboardingPage: UIViewController {
         scroll.addSubview(content)
         for part in [scroll, footer, content] as [UIView] { part.translatesAutoresizingMaskIntoConstraints = false }
         let margin = Self.margin
+        // One column for the words and the button, centred in the safe area, which leaves out a side status bar as
+        // on iPhone Duo. It fills the width less the margins, up to `maximumWidth`.
+        let column = UILayoutGuide()
+        view.addLayoutGuide(column)
+        let safe = view.safeAreaLayoutGuide
+        let fill = column.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -2 * margin)
+        fill.priority = .defaultHigh
         var constraints = [
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            column.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            column.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -2 * margin),
+            column.widthAnchor.constraint(lessThanOrEqualToConstant: Self.maximumWidth),
+            fill,
+            scroll.topAnchor.constraint(equalTo: safe.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -16),
-            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-            footer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: margin),
-            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -margin),
-            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin),
+            footer.leadingAnchor.constraint(equalTo: column.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -16),
+            // Scrolls up and down only.
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            content.leadingAnchor.constraint(equalTo: column.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: column.trailingAnchor),
             content.topAnchor.constraint(greaterThanOrEqualTo: scroll.contentLayoutGuide.topAnchor, constant: 8),
             content.bottomAnchor.constraint(lessThanOrEqualTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
         ]
@@ -221,16 +236,20 @@ final class WelcomeViewController: OnboardingPage {
         content.addArrangedSubview(icon)
         content.setCustomSpacing(60, after: icon)
 
+        // The gem is centred; the words are aligned to the leading edge, lined up with the button's edge (the footer
+        // insets it by 6 points), as in the welcome screens of Apple's own apps such as Health.
         let title = label("Welcome to Amber", font: Typeface.rounded(24, weight: .bold, scalingLike: .title2), color: .label)
-        title.textAlignment = .center
+        title.textAlignment = .natural
         title.accessibilityTraits = .header
         content.addArrangedSubview(title)
 
         let description = label("A simple, view-only photo library for little ones to explore freely, with no option to delete, edit, or share.",
                                 font: Typeface.rounded(.body), color: .secondaryLabel)
-        description.textAlignment = .center
+        description.textAlignment = .natural
         content.addArrangedSubview(description)
-        description.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
+        for text in [title, description] {
+            text.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -12).isActive = true
+        }
 
         // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it doesn't say
         // Allow. The library behind explains the request before iOS shows it.

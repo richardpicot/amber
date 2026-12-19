@@ -6,9 +6,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private let library: PhotoLibrary
     private var currentIndex: Int
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
-    /// A standalone navigation bar for the Back and sound buttons. Bar buttons get the system's Liquid Glass
-    /// treatment, which adapts to light and dark mode and to the photo behind it.
-    private let toolbar = UINavigationBar()
+    /// The Back and sound buttons sit in the navigation bar of the controller the viewer is presented in (see
+    /// `presentable()`). Bar buttons get the system's Liquid Glass treatment, which adapts to light and dark mode and
+    /// to the photo behind it, and the system places them: across the top on most iPhones, or in the vertical bar
+    /// beside the status bar on iPhone Duo, as in Photos.
     private var back: UIBarButtonItem!
     /// Turns sound on or off for videos. Shown only while a video is on screen.
     private var sound: UIBarButtonItem!
@@ -18,7 +19,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     var onPhotoChanged: ((String) -> Void)?
     var currentPhoto: Photo { photos[currentIndex] }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
-    /// Tapping the photo hides the toolbar and status bar for an uncluttered view, and tapping again brings
+    /// Tapping the photo hides the bar buttons and status bar for an uncluttered view, and tapping again brings
     /// them back, as in Photos.
     private var controlsHidden = false
     override var prefersStatusBarHidden: Bool { controlsHidden }
@@ -34,8 +35,14 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     // its tile, follows the finger when dragged, and shrinks back into its tile on close.
     /// The plain background behind the photos. It fades as a photo is dragged, showing the grid underneath.
     private let backdrop = UIView()
-    /// The Back and sound buttons and the download ring. They fade out as soon as a drag starts.
+    /// The download ring. It fades out as soon as a drag starts, and the bar buttons hide.
     private let chrome = PassthroughView()
+    /// How much the download ring shows, from 0 while opening, dragging or closing to 1. The bar buttons show only
+    /// at 1, and not while tapped away. They're shown and hidden with the navigation controller rather than faded:
+    /// on iPhone Duo the system draws them in the vertical bar, outside the navigation bar's own view.
+    private var chromeAlpha: CGFloat = 0 {
+        didSet { applyChromeAlpha() }
+    }
     /// Finds the grid tile that the current photo opens from and closes back into: the view showing its photo,
     /// hidden while the photo is away, and its shadow, which fades back in under the photo as it lands.
     private var source: (() -> (photo: UIView, shadow: UIView?)?)?
@@ -56,15 +63,22 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         self.placeholder = placeholder
         self.openingImage = placeholder
         super.init(nibName: nil, bundle: nil)
-        // Keeps the grid in place underneath, so it shows through as a photo is dragged down.
-        modalPresentationStyle = .overFullScreen
-        // Photos are shown on black in both system appearances, so the glass buttons, download ring and
-        // status bar take their dark treatment too. The grid underneath keeps following the system.
-        overrideUserInterfaceStyle = .dark
-        // Over-full-screen presentations leave the status bar to the screen underneath unless they ask for it.
-        modalPresentationCapturesStatusBarAppearance = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The viewer in a navigation controller, ready to present. A system navigation bar holds Back and sound, so
+    /// the system can move them into iPhone Duo's vertical bar. The viewer animates its own opening and closing.
+    func presentable() -> UIViewController {
+        let container = ViewerNavigationController(rootViewController: self)
+        // Keeps the grid in place underneath, so it shows through as a photo is dragged down.
+        container.modalPresentationStyle = .overFullScreen
+        // Photos are shown on black in both system appearances, so the glass buttons, download ring and
+        // status bar take their dark treatment too. The grid underneath keeps following the system.
+        container.overrideUserInterfaceStyle = .dark
+        // Over-full-screen presentations leave the status bar to the screen underneath unless they ask for it.
+        container.modalPresentationCapturesStatusBarAppearance = true
+        return container
+    }
 
     /// `source` returns the view the current photo opens from and closes into, and the shadow under it, or `nil`
     /// to fade instead.
@@ -93,23 +107,16 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         sound = UIBarButtonItem(image: UIImage(systemName: "speaker.slash.fill"),
                                 primaryAction: UIAction { [weak self] _ in self?.toggleSound() })
         sound.accessibilityIdentifier = "videoSound"
-        let item = UINavigationItem()
-        item.leftBarButtonItem = back
-        item.rightBarButtonItem = sound
-        toolbar.items = [item]
+        navigationItem.leftBarButtonItem = back
+        navigationItem.rightBarButtonItem = sound
         // No bar background: only the glass buttons show over the photo.
         let appearance = UINavigationBarAppearance()
         appearance.configureWithTransparentBackground()
-        toolbar.standardAppearance = appearance
-        toolbar.scrollEdgeAppearance = appearance
-        toolbar.tintColor = .label
-        chrome.addSubview(toolbar)
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        navigationItem.standardAppearance = appearance
+        navigationItem.scrollEdgeAppearance = appearance
+        navigationController?.navigationBar.tintColor = .label
         chrome.addSubview(downloadProgress)
         NSLayoutConstraint.activate([
-            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             downloadProgress.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             downloadProgress.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
@@ -119,7 +126,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         drag.delegate = self
         view.addGestureRecognizer(drag)
         // Hidden until the opening animation brings them in.
-        [backdrop, pager.view, chrome].forEach { $0.alpha = 0 }
+        [backdrop, pager.view].forEach { $0.alpha = 0 }
+        applyChromeAlpha()
         photoChanged()
     }
 
@@ -129,7 +137,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         if !hasOpened { hasOpened = true; open() }
     }
 
-    /// Shows or hides the toolbar and status bar. A tap is a deliberate choice, so it also cancels any
+    /// Shows or hides the bar buttons and status bar. A tap is a deliberate choice, so it also cancels any
     /// countdown: controls brought back over a video stay until tapped away again.
     private func toggleControls() {
         setControls(hidden: !controlsHidden)
@@ -141,14 +149,20 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         autoHide = nil
         guard hidden != controlsHidden else { return }
         controlsHidden = hidden
-        toolbar.accessibilityElementsHidden = controlsHidden
         UIView.animate(withDuration: Motion.fade) {
-            self.toolbar.alpha = self.controlsHidden ? 0 : 1
+            self.applyChromeAlpha()
             self.setNeedsStatusBarAppearanceUpdate()
         }
     }
 
-    /// Hides the toolbar once, after a video has played for a few seconds, so it doesn't sit over the
+    private func applyChromeAlpha() {
+        chrome.alpha = chromeAlpha
+        let hideBar = controlsHidden || chromeAlpha < 1
+        guard let navigationController, navigationController.isNavigationBarHidden != hideBar else { return }
+        navigationController.setNavigationBarHidden(hideBar, animated: view.window != nil)
+    }
+
+    /// Hides the bar buttons once, after a video has played for a few seconds, so it doesn't sit over the
     /// picture. Cancelled by tapping, moving to another photo or closing; changing the sound restarts it.
     /// Left alone under VoiceOver, where hidden buttons would be hard to find again.
     private func scheduleAutoHide() {
@@ -173,7 +187,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let image = openingImage ?? sourceView.flatMap(Self.image(in:))
         openingImage = nil
         guard !UIAccessibility.isReduceMotionEnabled, let sourceView, let image else {
-            UIView.animate(withDuration: Motion.fade) { [self] in [backdrop, pager.view, chrome].forEach { $0.alpha = 1 } }
+            UIView.animate(withDuration: Motion.fade) { [self] in
+                [backdrop, pager.view].forEach { $0.alpha = 1 }
+                chromeAlpha = 1
+            }
             return
         }
         view.isUserInteractionEnabled = false
@@ -185,7 +202,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             flight.frame = fittedFrame(for: image)
             flight.layer.cornerRadius = 0
             backdrop.alpha = 1
-            chrome.alpha = 1
+            chromeAlpha = 1
         } completion: { [self] _ in
             pager.view.alpha = 1
             flight.removeFromSuperview()
@@ -223,7 +240,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             flight.frame = target
             flight.layer.cornerRadius = sourceView.layer.cornerRadius
             backdrop.alpha = 0
-            chrome.alpha = 0
+            chromeAlpha = 0
         } completion: { _ in
             // The copy now sits exactly over the tile, so showing the tile again is seamless.
             sourceView.alpha = 1
@@ -288,7 +305,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             }
             pager.view.transform = CGAffineTransform(translationX: translation.x, y: translation.y)
             backdrop.alpha = 1 - min(distance / (view.bounds.height * 0.3), 1)
-            chrome.alpha = 1 - min(distance / 30, 1)
+            chromeAlpha = 1 - min(distance / 30, 1)
         default:
             // Past 50 points down (or across, from the edge), letting go closes. Otherwise it settles back.
             let progress = dragFromEdge ? distance : translation.y
@@ -296,7 +313,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
             UIView.animate(springDuration: Motion.close, bounce: 0) { [self] in
                 pager.view.transform = .identity
                 backdrop.alpha = 1
-                chrome.alpha = 1
+                chromeAlpha = 1
             } completion: { [weak self] _ in
                 guard let self, !self.isClosing, self.drag.state == .possible else { return }
                 self.draggedSource?.alpha = 1
@@ -338,7 +355,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         VideoSound.isOn.toggle()
         currentPage?.setMuted(!VideoSound.isOn)
         updateSound()
-        // Using the toolbar restarts a running countdown rather than hiding it from under the finger.
+        // Using a bar button restarts a running countdown rather than hiding it from under the finger.
         if autoHide != nil { scheduleAutoHide() }
     }
 
@@ -712,4 +729,11 @@ private final class PassthroughView: UIView {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }
+}
+
+/// Presents the viewer with a system navigation bar for its Back and sound buttons. The status bar follows the
+/// viewer, which hides it along with the buttons.
+private final class ViewerNavigationController: UINavigationController {
+    override var childForStatusBarHidden: UIViewController? { topViewController }
+    override var childForStatusBarStyle: UIViewController? { topViewController }
 }

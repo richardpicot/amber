@@ -617,8 +617,8 @@ final class YearHeader: UICollectionReusableView {
         title.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             // Lines up with the photos inside the month cards below, not the cards' outer edge.
-            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeriodCell.margin + PeriodCell.textInset(years: false)),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+            title.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: PeriodCell.margin + PeriodCell.textInset(years: false)),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
             title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
         ])
     }

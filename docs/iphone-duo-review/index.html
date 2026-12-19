@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amber on iPhone Duo: review</title>
+<style>
+  :root { --ink: #1d1b19; --muted: #6b655e; --line: #e6e1da; --amber: #e8771a; --bg: #fbfaf8; --ok: #2f7d4f; --ask: #a35a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 24px; margin: 64px 0 8px; padding-top: 24px; border-top: 1px solid var(--line); }
+  h3 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 18px; }
+  code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1ede7; padding: 1px 5px; border-radius: 4px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 28px 0 0; }
+  .summary div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .summary b { display: block; font-size: 28px; line-height: 1.1; }
+  .item { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 20px 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .fixed .tag { background: #e3f1e8; color: var(--ok); }
+  .ask .tag { background: #fbecd9; color: var(--ask); }
+  .info .tag { background: #ecebe8; color: var(--muted); }
+  .pairs { display: grid; gap: 16px; margin-top: 16px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  figure { margin: 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: #eee; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  figcaption b { color: var(--ink); }
+  .narrow { max-width: 760px; }
+  .why { background: #f7f4ef; border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-size: 15px; }
+  .why p { margin: 0; }
+  .files { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 12px; background: #fff; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  ol.options { margin: 8px 0 0; padding-left: 20px; }
+  ol.options li { margin-bottom: 6px; }
+  @media (max-width: 720px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Amber on iPhone Duo</h1>
+<p class="lede">Second round. I reworked fixes 1 to 5 based on your notes, made change A and left B and C as they are. Each change was checked on the iPhone Duo simulator (iOS 27.3), closed and open, and the ones that reach every iPhone were checked on a regular iPhone too.</p>
+<p class="meta">19 December 2026 · branch <code>claude/amber-iphone-duo-750747</code>, up to date with <code>main</code> at 6039603 · nothing committed yet</p>
+
+<div class="summary">
+  <div><b>5</b>fixes reworked from your notes</div>
+  <div><b>A</b>done: the sheet's bottom margin</div>
+  <div><b>B, C</b>kept as they are</div>
+</div>
+
+<h2>How iPhone Duo's status bar works</h2>
+<p>On iPhone Duo the status bar runs <b>down the right-hand side</b> (the "vertical bar"). iOS 27.1 gives apps three ways to work with it, and this round uses all three:</p>
+<ol class="options">
+  <li><b>Safe area inset.</b> iOS reports the bar's strip as a safe area inset, the same way it reports the notch. Content that must stay readable, such as the Months and Years cards, keeps out of it. Photos can still run underneath, as they do in Photos.</li>
+  <li><b>System bar buttons move into the bar.</b> Buttons in a standard navigation bar or toolbar are moved into the vertical bar's column by iOS, under the time. That's how the library's menu button already got there, and it's how Back gets there now.</li>
+  <li><b>Opting out.</b> A screen can return <code>.disabled</code> from <code>preferredVerticalBarBehavior</code>, and the status bar moves back to the top while it's showing. The share sheet does this.</li>
+</ol>
+
+<h2>Changes</h2>
+
+<div class="item fixed">
+  <span class="tag">Fix 1 · reworked</span>
+  <h3>All photos fills the screen again; Months and Years keep clear of the bar</h3>
+  <p>As you asked, All photos is back to how it was: photos run edge to edge, under the status bar. Months and Years keep the inset, because their cards and titles were being clipped.</p>
+  <div class="pairs">
+    <div class="pair">
+      <figure><img src="after/closed-library.jpg" alt="Outer screen, All photos running under the status bar"><figcaption><b>Now</b> · outer screen, All photos (as before the review)</figcaption></figure>
+      <figure><img src="after/open-library.jpg" alt="Inner screen, All photos running under the status bar"><figcaption><b>Now</b> · inner screen, All photos</figcaption></figure>
+    </div>
+    <div class="pair narrow">
+      <figure><img src="before/closed-months.jpg" alt="Before: outer screen, Months under the status bar"><figcaption><b>Before</b> · outer screen, Months</figcaption></figure>
+      <figure><img src="after/closed-months.jpg" alt="After: outer screen, Months clear of the status bar"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img src="before/open-months.jpg" alt="Before: inner screen, Months"><figcaption><b>Before</b> · inner screen, Months</figcaption></figure>
+      <figure><img src="after/open-months.jpg" alt="After: inner screen, Months"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair narrow">
+      <figure><img src="before/closed-years.jpg" alt="Before: outer screen, Years"><figcaption><b>Before</b> · outer screen, Years</figcaption></figure>
+      <figure><img src="after/closed-years.jpg" alt="After: outer screen, Years"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img src="before/open-years.jpg" alt="Before: inner screen, Years"><figcaption><b>Before</b> · inner screen, Years</figcaption></figure>
+      <figure><img src="after/open-years.jpg" alt="After: inner screen, Years"><figcaption><b>After</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="why"><p><b>What changed:</b> The All photos grid (<code>MasonryLayout</code>) and its "older photos" hint are back to the code on <code>main</code>. Months and Years use <code>sectionInsetReference = .fromSafeArea</code>, so their margins are measured from the safe area, and their card sizes use the safe area's width. The year headings follow the safe area's leading edge. <code>viewSafeAreaInsetsDidChange</code> invalidates the layout, because folding the phone moves the bar without changing the screen width.</p></div>
+  <p class="files">LibraryViewController.swift · LibraryCells.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Fix 2 · reworked</span>
+  <h3>The viewer's Back button now sits in the status bar's column, as in Photos</h3>
+  <p>Back is now a standard bar button, so on iPhone Duo iOS places it in the vertical bar under the time and Wi‑Fi, as in your Photos screenshot. On other iPhones it looks the same as before, at the top left.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="before/closed-viewer.jpg" alt="Before: outer screen, Back pressed against the top edge"><figcaption><b>Before</b> · outer screen</figcaption></figure>
+      <figure><img src="after/closed-viewer.jpg" alt="After: Back in the vertical bar under the status bar"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img src="before/open-viewer.jpg" alt="Before: inner screen, Back in the top-left corner"><figcaption><b>Before</b> · inner screen</figcaption></figure>
+      <figure><img src="after/open-viewer.jpg" alt="After: inner screen, Back in the vertical bar"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair narrow">
+      <figure><img src="after/closed-viewer-landscape.jpg" alt="Outer screen, a landscape photo with Back in the vertical bar"><figcaption><b>After</b> · a landscape photo</figcaption></figure>
+      <figure></figure>
+    </div>
+  </div>
+  <div class="why"><p><b>What changed:</b> The viewer used its own standalone navigation bar, which iOS doesn't move into the vertical bar. Now the viewer is presented inside a <code>UINavigationController</code>, and Back and the video sound button are items on its <code>navigationItem</code>. iOS then decides where they go. The viewer still draws its own opening and closing animation. Tapping the photo hides the buttons with <code>setNavigationBarHidden</code> rather than fading them. In the vertical bar the buttons aren't drawn inside the navigation bar's view, so fading that view had no effect. I checked that tapping hides and shows them, Back closes the viewer, dragging down closes it, and a regular iPhone looks as before.</p></div>
+  <p class="files">PhotoViewerController.swift · LibraryViewController.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Fix 3 · reworked</span>
+  <h3>The unlock sheet fills the outer screen and moves the status bar to the top</h3>
+  <p>As in your share sheet screenshot: on the outer screen the sheet now fills the screen, the status bar moves to a row across the top, the content stays centred and Close is back in the top-right corner. When the sheet closes, the bar returns to the side.</p>
+  <div class="pair narrow" style="margin-top:16px">
+    <figure><img src="before/closed-unlock.jpg" alt="Before: Close under the vertical status bar"><figcaption><b>Before</b> · outer screen</figcaption></figure>
+    <figure><img src="after/closed-unlock.jpg" alt="After: full-height sheet, status bar across the top, Close top right"><figcaption><b>After</b></figcaption></figure>
+  </div>
+  <div class="why"><p><b>What changed, and one thing I learned:</b> The sheet returns <code>.disabled</code> from <code>preferredVerticalBarBehavior</code>. On its own that did nothing, because iOS only honours it for a sheet that fills the screen. I tested both halves: a sheet sized to its content kept the bar at the side, and a full-height sheet without the opt-out ran under the bar with Close hidden. So when the sheet opens beside a vertical bar on a narrow screen, it uses the full-height <code>.large</code> size. Everywhere else it keeps its fitted height: every other iPhone, and the inner screen, where it floats as a card. The decision is made once, as the sheet opens, because once the bar is off the screen no longer reports it. The earlier safe-area changes to the sheet's layout are gone, since they're no longer needed.</p></div>
+  <p class="files">UnlockSheet.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Fix 4 · reworked</span>
+  <h3>Welcome: text aligned left, gem centred, like Health</h3>
+  <p>Following the Health screenshot, the gem is centred in the safe area and the title and description are aligned left, starting at the button's edge. The words and button share one column, centred in the safe area. On wide screens the column stops at 440 pt so lines stay readable.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="before/closed-welcome.jpg" alt="Before: centred text, offset from the button"><figcaption><b>Before</b> · outer screen</figcaption></figure>
+      <figure><img src="after/closed-welcome.jpg" alt="After: left-aligned text, centred gem"><figcaption><b>After</b></figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img src="before/open-welcome.jpg" alt="Before: inner screen welcome"><figcaption><b>Before</b> · inner screen</figcaption></figure>
+      <figure><img src="after/open-welcome.jpg" alt="After: inner screen welcome, 440 pt column"><figcaption><b>After</b> · inner screen</figcaption></figure>
+    </div>
+    <div class="pair narrow">
+      <figure><img src="after/iphone-welcome.jpg" alt="After: regular iPhone welcome, left-aligned"><figcaption><b>After</b> · regular iPhone</figcaption></figure>
+      <figure></figure>
+    </div>
+  </div>
+  <div class="why"><p><b>This changes the welcome on every iPhone</b>, not only iPhone Duo (bottom screenshot). The "no access" screen shares the same layout code but keeps its centred text. The only change there is the 440 pt cap, which no iPhone screen is wide enough to reach.</p></div>
+  <p class="files">Onboarding.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Fix 5 · reworked</span>
+  <h3>Photo access screen: placeholders fill the screen again</h3>
+  <p>With fix 1 reverted, the grey placeholder grid behind the access message runs edge to edge again, matching the real grid. The message and Continue button stay centred in the safe area.</p>
+  <div class="pair" style="margin-top:16px">
+    <figure><img src="after/open-access.jpg" alt="Inner screen access screen, placeholders full width"><figcaption><b>After</b> · inner screen</figcaption></figure>
+    <figure></figure>
+  </div>
+  <p class="files">PhotoAccessGate.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">A · done</span>
+  <h3>Unlock sheet: bottom margin from the sheet's own inset</h3>
+  <p>The space under "Pay once…" is now 24 pt minus the sheet's own bottom inset, and never less than 8 pt. A sheet that reaches the bottom of a Face ID phone still gets 8 pt, because iOS adds the home indicator's space below it. A Home-button phone such as the SE still gets 24 pt, and a floating sheet like the inner screen's now gets 24 pt too.</p>
+  <div class="pair" style="margin-top:12px">
+    <figure><img src="after/open-unlock.jpg" alt="Inner screen unlock sheet with 24 pt under the footnote"><figcaption><b>After</b> · inner screen</figcaption></figure>
+    <figure></figure>
+  </div>
+  <div class="why"><p><b>Checked:</b> on a regular iPhone the sheet looks exactly as before. I didn't run the SE simulator. Its bottom inset is zero, so the margin works out to 24 pt, the same as the earlier SE fix, but that's arithmetic, not a screenshot.</p></div>
+  <p class="files">UnlockSheet.swift · <code>bottomMargin</code></p>
+</div>
+
+<div class="item info">
+  <span class="tag">B, C · kept</span>
+  <h3>Column counts unchanged</h3>
+  <p>B: the inner screen keeps the current counts (3 in All photos, 3 in Months, 2 in Years). C: the outer screen keeps two columns.</p>
+</div>
+
+<h2>Worth knowing before this goes to review</h2>
+<table>
+  <tr><th>What</th><th>Why it matters</th></tr>
+  <tr><td>The viewer is now presented inside a navigation controller</td><td>This is the biggest structural change. A small private <code>UINavigationController</code> subclass passes status bar decisions down to the viewer, so tapping still hides the status bar and the light status bar style still applies. <code>LibraryViewController</code> now presents <code>viewer.presentable()</code> instead of the viewer itself.</td></tr>
+  <tr><td>The sheet's full height is chosen once, when it opens</td><td>If you unfold the phone while the sheet is open, it keeps the full height until it's closed. I didn't test that case.</td></tr>
+  <tr><td><code>preferredVerticalBarBehavior</code> needs iOS 27.1</td><td>It's behind an availability check. Amber's deployment target is 26.0, and earlier versions ignore it.</td></tr>
+</table>
+
+<h2>Not covered</h2>
+<p>The video sound button in the vertical bar (the test photos have no videos), the SE simulator, unfolding with the sheet open, half open and rotation this round, dark mode, the largest text sizes and VoiceOver. I didn't run the unit or UI tests, because nothing is committed yet. I'll run them before a commit.</p>
+
+</main>
+</body>
+</html>

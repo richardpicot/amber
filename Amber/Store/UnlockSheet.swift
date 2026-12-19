@@ -16,16 +16,35 @@ final class UnlockSheetController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .formSheet
         if let sheet = sheetPresentationController {
-            // One height, just tall enough for the content, so the sheet doesn't drag up any taller. With large text
-            // it stops at full height and the content scrolls.
-            sheet.detents = [.custom(identifier: .init("fits")) { [weak self] context in
-                min(self?.fittingHeight() ?? context.maximumDetentValue, context.maximumDetentValue)
-            }]
+            sheet.detents = [fits]
             sheet.prefersGrabberVisible = false
             sheet.preferredCornerRadius = nil
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// One height, just tall enough for the content, so the sheet doesn't drag up any taller. With large text it stops
+    /// at full height and the content scrolls.
+    private lazy var fits = UISheetPresentationController.Detent.custom(identifier: .init("fits")) { [weak self] context in
+        min(self?.fittingHeight() ?? context.maximumDetentValue, context.maximumDetentValue)
+    }
+
+    /// With a vertical status bar at the side, as on iPhone Duo's outer screen, a sheet sized to its content would sit
+    /// under the bar, with Close hidden behind it. There the sheet fills the screen instead, as the share sheet does,
+    /// and turns the vertical bar off, so the status bar moves back to the top and the content stays centred, with
+    /// Close in the top corner. The system only honours this for a sheet that fills the screen.
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior { .disabled }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Decided once, as the sheet opens: once the vertical bar is off, the traits no longer show it.
+        var fillsScreen = false
+        if #available(iOS 27.1, *) {
+            fillsScreen = traitCollection.verticalBarEdge != .unspecified && traitCollection.horizontalSizeClass == .compact
+        }
+        sheetPresentationController?.detents = fillsScreen ? [.large()] : [fits]
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -136,12 +155,17 @@ final class UnlockSheetController: UIViewController {
     private var bottom: NSLayoutConstraint!
     private var minimumHeight: NSLayoutConstraint!
 
-    /// Space below the line under the buttons. On phones with a home indicator the system adds its area below
-    /// the content, so a little is enough. Phones with a Home button have none, so the line needs more room
-    /// from the bottom edge. Read from the window, as the detent asks before the sheet is on screen.
-    private var bottomMargin: CGFloat {
-        let window = view.window ?? presentingViewController?.view.window
-        return (window?.safeAreaInsets.bottom ?? 0) > 0 ? 8 : 24
+    /// Space below the line under the buttons: 24 points from the sheet's edge, less the area the system adds
+    /// below the content, never under 8. A sheet that runs to the bottom of a phone with a home indicator gets the
+    /// indicator's area, so a little is enough. On a phone with a Home button, or a sheet floating clear of the
+    /// bottom, as on iPhone Duo's inner screen, nothing is added, so the line needs the full 24.
+    private var bottomMargin: CGFloat { max(24 - view.safeAreaInsets.bottom, 8) }
+
+    /// The sheet's own bottom inset is only known once it's on screen, after the detent first asks for a height,
+    /// and it changes if the sheet moves between running to the bottom and floating. Asks again each time.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        sheetPresentationController?.invalidateDetents()
     }
 
     override func viewWillLayoutSubviews() {

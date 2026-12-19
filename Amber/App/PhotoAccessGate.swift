@@ -125,8 +125,10 @@ final class PhotoAccessOverlay: UIView {
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // The message is centred in the safe area, clear of a side status bar as on iPhone Duo. The placeholder
+            // photos behind it run edge to edge, as the grid does.
+            scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             page.widthAnchor.constraint(equalTo: frame.widthAnchor),
             page.heightAnchor.constraint(greaterThanOrEqualTo: frame.heightAnchor),
             fits,
