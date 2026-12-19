@@ -56,10 +56,10 @@ final class PermissionViewController: OnboardingPage {
                 // screen with no menu to turn the option back off.
                 explanation.text = "Everything here is a screenshot or screen recording, and those are hidden."
             }
-            else if library.authorization == .limited { explanation.text = "No photos are available yet. Choose some photos to see them here." }
+            else if library.authorization == .limited { explanation.text = "Choose some photos to see them here." }
             else { explanation.text = "There are no photos in this library yet. Photos you add to your device will appear here." }
             let canShowScreenCaptures = library.hiddenScreenCaptureCount > 0
-            setAction(canShowScreenCaptures ? "Show screenshots" : "Choose more photos")
+            setAction(canShowScreenCaptures ? "Show screenshots" : "Choose photos")
             action.isHidden = library.authorization == .authorized && !canShowScreenCaptures
         default:
             // Not asked yet: the first-run screens are on top and ask.

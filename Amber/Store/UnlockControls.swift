@@ -49,6 +49,8 @@ final class UnlockControls: UIStackView {
         }
         restore = UIButton(configuration: plain, primaryAction: UIAction { [weak self] _ in self?.restorePurchase() })
         restore.accessibilityIdentifier = "restorePurchase"
+        // The text is small, but the button is still easy to tap.
+        restore.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         addArrangedSubview(buy)
         addArrangedSubview(status)
         addArrangedSubview(restore)

@@ -135,16 +135,29 @@ class OnboardingPage: UIViewController {
         NSLayoutConstraint.activate(constraints)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // At the largest text sizes the content runs under the footer; the scroll bar shows briefly so it's clear
+        // there's more to read.
+        if scroll.contentSize.height > scroll.bounds.height { scroll.flashScrollIndicators() }
+    }
+
     /// A full-width glass button shared by the welcome and no-access screens.
     static func primaryButton(_ title: String, action: @escaping () -> Void) -> UIButton {
         var configuration = UIButton.Configuration.prominentGlass()
         configuration.title = title
         configuration.buttonSize = .large
+        configuration.titleAlignment = .center
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = Typeface.rounded(.headline, weight: .semibold)
             // Set here: the glass style picks its own title colour and ignores `baseForegroundColor`.
             attributes.foregroundColor = Palette.onAccent
+            // Centred lines, so a title that wraps at large text sizes stays centred: `titleAlignment` alone
+            // leaves wrapped lines ragged left. Made here, as a paragraph style isn't Sendable.
+            let centred = NSMutableParagraphStyle()
+            centred.alignment = .center
+            attributes.paragraphStyle = centred
             return attributes
         }
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })

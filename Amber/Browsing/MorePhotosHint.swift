@@ -1,7 +1,7 @@
 import UIKit
 
 /// Past the last free photo, a quiet line offers more: pulling on past the end of the grid fades in "Upgrade for
-/// more photos", and once it's in full view an emoji pops in beside it, as Slack does at the end of a chat. It sits
+/// older photos", and once it's in full view an emoji pops in beside it, as Slack does at the end of a chat. It sits
 /// in the overscroll, just past the photos, and at rest it's clear. Oldest on top, the free photos end at the top
 /// of the grid, so it sits above them.
 final class MorePhotosHint: UIView {

@@ -61,6 +61,11 @@ final class PlaceholderGridView: UIView {
 final class PhotoAccessOverlay: UIView {
     private let photos = PhotoStackView()
     private let stack = UIStackView()
+    /// Holds the stack so it can scroll when it's taller than the screen, as with the largest text sizes on a
+    /// small phone. It never scrolls when everything fits.
+    private let scroll = UIScrollView()
+    /// Keeps the stack centred on the whole screen, not just the space between the bars, where it fits.
+    private var centring: NSLayoutConstraint!
     private var button: UIButton!
     private var title: UILabel!
     private var subtitle: UILabel!
@@ -73,7 +78,8 @@ final class PhotoAccessOverlay: UIView {
 
     init(onContinue: @escaping () -> Void) {
         super.init(frame: .zero)
-        title = label(PhotoAccessGate.title, font: Typeface.rounded(22, weight: .bold, scalingLike: .title2), color: .label)
+        // Capped, so at the largest text sizes the title doesn't take most of a small screen.
+        title = label(PhotoAccessGate.title, font: Typeface.rounded(22, weight: .bold, scalingLike: .title2, maximum: 36), color: .label)
         title.textAlignment = .center
         title.accessibilityTraits = .header
         subtitle = label(PhotoAccessGate.subtitle, font: Typeface.rounded(.body), color: .secondaryLabel)
@@ -93,6 +99,8 @@ final class PhotoAccessOverlay: UIView {
             onContinue()
         }
         button.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 32, bottom: 16, trailing: 32)
+        // Space between the spinner and the title while iOS is asked.
+        button.configuration?.imagePadding = 8
         button.accessibilityIdentifier = "requestPhotoAccess"
         stack.addArrangedSubview(photos)
         stack.setCustomSpacing(36, after: photos)
@@ -101,13 +109,33 @@ final class PhotoAccessOverlay: UIView {
         stack.addArrangedSubview(subtitle)
         stack.setCustomSpacing(36, after: subtitle)
         stack.addArrangedSubview(button)
-        addSubview(stack)
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = false
+        // The scroll view sits between the bars already, so it needs no insets of its own.
+        scroll.contentInsetAdjustmentBehavior = .never
+        addSubview(scroll)
+        scroll.addSubview(stack)
+        for part in [scroll, stack] as [UIView] { part.translatesAutoresizingMaskIntoConstraints = false }
+        let page = scroll.contentLayoutGuide, frame = scroll.frameLayoutGuide
+        // The page is the scroll view's height when the stack fits, and grows to hold it when it doesn't.
+        let fits = page.heightAnchor.constraint(equalTo: frame.heightAnchor)
+        fits.priority = .defaultLow
+        // Weaker than `fits`, so centring never makes the page taller than it needs to be.
+        centring = stack.centerYAnchor.constraint(equalTo: page.centerYAnchor)
+        centring.priority = .defaultLow - 1
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -12),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 40),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -40),
+            scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            page.widthAnchor.constraint(equalTo: frame.widthAnchor),
+            page.heightAnchor.constraint(greaterThanOrEqualTo: frame.heightAnchor),
+            fits,
+            centring,
+            stack.topAnchor.constraint(greaterThanOrEqualTo: page.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: page.bottomAnchor, constant: -16),
+            stack.centerXAnchor.constraint(equalTo: page.centerXAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: 40),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -40),
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 260),
             // Narrow enough that longer subtitles break into two even lines.
             subtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 270),
@@ -119,6 +147,13 @@ final class PhotoAccessOverlay: UIView {
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The scroll view stops at the bars, but the stack is meant to sit a little above the middle of the whole
+    /// screen, as it always has. This moves it back there while it fits; past that it stays clear of the bars.
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        centring.constant = -(safeAreaInsets.top - safeAreaInsets.bottom) / 2 - 12
+    }
 
     /// Swaps the words, the button and the photos' look between asking and access being off, cross-fading in place.
     private func updateContent(animated: Bool) {

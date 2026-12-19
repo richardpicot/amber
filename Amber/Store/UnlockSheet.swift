@@ -36,6 +36,9 @@ final class UnlockSheetController: UIViewController {
             traits.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1) : .white
         }
         view.accessibilityIdentifier = "unlockSheet"
+        // The soft scroll edge under the Close button fades the words into the scroll view's own background.
+        scroll.backgroundColor = view.backgroundColor
+        scroll.topEdgeEffect.style = .soft
         content.axis = .vertical
         content.alignment = .center
         content.spacing = 10
@@ -78,11 +81,23 @@ final class UnlockSheetController: UIViewController {
         close.tintColor = .label
         close.accessibilityLabel = "Close"
         close.accessibilityIdentifier = "closeUnlockSheet"
+        // When large text makes the sheet scroll, the words pass under the button. A strip across the top holds it,
+        // and the system's soft scroll edge goes behind the strip, as under a navigation bar, so the words fade out
+        // rather than run into the button.
+        let topBar = PassThroughView()
+        let edge = UIScrollEdgeElementContainerInteraction()
+        edge.scrollView = scroll
+        edge.edge = .top
+        topBar.addInteraction(edge)
+        topBar.addSubview(close)
 
+        bottom = content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -bottomMargin)
+        minimumHeight = content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.safeAreaLayoutGuide.heightAnchor,
+                                                        constant: -Self.topMargin - bottomMargin)
         view.addSubview(scroll)
         scroll.addSubview(content)
-        view.addSubview(close)
-        for part in [scroll, content, close] as [UIView] { part.translatesAutoresizingMaskIntoConstraints = false }
+        view.addSubview(topBar)
+        for part in [scroll, content, topBar, close] as [UIView] { part.translatesAutoresizingMaskIntoConstraints = false }
         let margin: CGFloat = 28
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.topAnchor),
@@ -90,7 +105,7 @@ final class UnlockSheetController: UIViewController {
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Self.topMargin),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Self.bottomMargin),
+            bottom,
             content.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
             content.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -2 * margin),
@@ -100,11 +115,15 @@ final class UnlockSheetController: UIViewController {
                 return fill
             }(),
             // At least as tall as the sheet, less its margins, so the spacer can push the buttons down.
-            content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.safeAreaLayoutGuide.heightAnchor, constant: -Self.topMargin - Self.bottomMargin),
+            minimumHeight,
             controls.widthAnchor.constraint(equalTo: content.widthAnchor),
             body.widthAnchor.constraint(lessThanOrEqualToConstant: 300),
-            close.topAnchor.constraint(equalTo: view.topAnchor, constant: 16),
-            close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            topBar.topAnchor.constraint(equalTo: view.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            close.topAnchor.constraint(equalTo: topBar.topAnchor, constant: 16),
+            close.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -8),
+            close.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -16),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: 44),
         ])
@@ -112,8 +131,24 @@ final class UnlockSheetController: UIViewController {
         preferredContentSize = CGSize(width: 480, height: fittingHeight() + 20)
     }
 
-    /// Space above the gem, and below the line under the buttons, above the home indicator's area.
-    private static let topMargin: CGFloat = 40, bottomMargin: CGFloat = 8
+    /// Space above the gem.
+    private static let topMargin: CGFloat = 40
+    private var bottom: NSLayoutConstraint!
+    private var minimumHeight: NSLayoutConstraint!
+
+    /// Space below the line under the buttons. On phones with a home indicator the system adds its area below
+    /// the content, so a little is enough. Phones with a Home button have none, so the line needs more room
+    /// from the bottom edge. Read from the window, as the detent asks before the sheet is on screen.
+    private var bottomMargin: CGFloat {
+        let window = view.window ?? presentingViewController?.view.window
+        return (window?.safeAreaInsets.bottom ?? 0) > 0 ? 8 : 24
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        bottom.constant = -bottomMargin
+        minimumHeight.constant = -Self.topMargin - bottomMargin
+    }
 
     /// The sheet's height to fit its content.
     private func fittingHeight() -> CGFloat {
@@ -121,7 +156,7 @@ final class UnlockSheetController: UIViewController {
         let height = content.systemLayoutSizeFitting(CGSize(width: min(380, width - 56), height: 0),
                                                      withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
         // A custom detent's height leaves out the home indicator's area below it, which the system adds.
-        return height + Self.topMargin + Self.bottomMargin
+        return height + Self.topMargin + bottomMargin
     }
 
     /// One line of what the full version opens: an amber symbol and a few words.
@@ -130,7 +165,8 @@ final class UnlockSheetController: UIViewController {
         symbol.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: Typeface.rounded(.body, weight: .semibold))
         symbol.tintColor = Palette.accentForeground
         symbol.contentMode = .center
-        symbol.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        // Grows with the text, so large symbols keep clear of their words.
+        symbol.widthAnchor.constraint(equalToConstant: UIFontMetrics(forTextStyle: .body).scaledValue(for: 30)).isActive = true
         let text = label(item.text, font: Typeface.rounded(.body, weight: .medium))
         let row = UIStackView(arrangedSubviews: [symbol, text])
         row.spacing = 12
@@ -138,5 +174,14 @@ final class UnlockSheetController: UIViewController {
         row.isAccessibilityElement = true
         row.accessibilityLabel = item.text
         return row
+    }
+}
+
+/// A view that only takes touches on its subviews, so the strip behind the Close button doesn't stop the sheet
+/// from scrolling when a drag starts beside the button.
+private final class PassThroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
     }
 }

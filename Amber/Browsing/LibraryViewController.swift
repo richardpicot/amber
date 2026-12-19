@@ -63,6 +63,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Where each coarser level was scrolled when a card on it was zoomed into, so zooming back out to it
     /// returns to the same spot.
     private var returnOffsets: [Timescale: CGPoint] = [:]
+    /// The photo each level was zoomed into at, by level: where you came in, for when you zoom back out from
+    /// the end of that level.
+    private var enteredAnchors: [Timescale: String] = [:]
     /// Swiping in from the leading edge goes up a level: all photos to months, months to years.
     private lazy var edgeSwipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped))
     /// Whether this edge swipe has already gone up a level.
@@ -168,7 +171,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         hold.delegate = self
         collection.addGestureRecognizer(hold)
         menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
-        menuButton.accessibilityLabel = "View options"
+        // Not "View options", which is the name of a submenu inside it.
+        menuButton.accessibilityLabel = "More"
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
@@ -468,6 +472,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             else if changed || sections.isEmpty {
                 // A different set of photos: places saved for zooming back out no longer apply.
                 returnOffsets = [:]
+                enteredAnchors = [:]
                 // Stay on the photo at the top of the screen, unless the person asked for a different set. On
                 // launch, that's the photo they left off at.
                 let restoring = !startAtStart && restoreAnchor != nil
@@ -657,7 +662,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         var hidden: [String] = []
         if library.excludesScreenCaptures { hidden.append("Screenshots hidden") }
         if !motionPreviews { hidden.append(hidden.isEmpty ? "Motion previews off" : "motion previews off") }
-        let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "), children: [show])
+        // With a symbol like the rows around it, so its title lines up with theirs.
+        let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "),
+                                 image: UIImage(systemName: "slider.horizontal.3"), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
         let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
         var groups = [album, levels, settings]
@@ -777,6 +784,27 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func visibleAnchor() -> String? {
         guard let path = leadingVisiblePath() else { return nil }
         return sections[path.section].items[path.item].photo?.id
+    }
+
+    /// Where you are when zooming out: usually the photo at the top of the screen. At the bottom end of a level
+    /// that scrolls, the top of the screen isn't where you are: the grid stops there because there's nothing
+    /// further, so the cards above the one you're looking at fill the screen. For example, with Oldest on top the
+    /// grid opens at the bottom on the latest photos, and entering a small month near the end of the library lands
+    /// at the end with other months above it. There, it's the photo you came in at if it's still on screen, and
+    /// otherwise the last one on screen.
+    private func zoomOutAnchor() -> String? {
+        let offset = collection.contentOffset.y
+        let atTop = abs(offset - clampedOffset(-.greatestFiniteMagnitude).y) < 1
+        let atBottom = abs(offset - clampedOffset(.greatestFiniteMagnitude).y) < 1
+        guard atBottom, !atTop else { return visibleAnchor() }
+        let visible = visibleArea()
+        let onScreen = collection.indexPathsForVisibleItems.sorted().filter { path in
+            guard let frame = collection.layoutAttributesForItem(at: path)?.frame else { return false }
+            return collection.convert(frame, to: view).intersects(visible)
+        }
+        if let entered = enteredAnchors[scale], let path = path(for: entered), onScreen.contains(path) { return entered }
+        guard let last = onScreen.last else { return visibleAnchor() }
+        return sections[last.section].items[last.item].photo?.id
     }
 
     /// The video or Live Photo at a point in the grid, if there is one there.
@@ -962,11 +990,17 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func zoom(to level: Timescale, anchor: String?) {
         guard level != scale else { return }
         let zoomingIn = level.rawValue > scale.rawValue
-        let anchor = zoomingIn ? anchor : visibleAnchor() ?? anchor
+        let anchor = zoomingIn ? anchor : zoomOutAnchor() ?? anchor
         // Locked, All photos holds only the newest photos, so it opens at its start, on the latest photo (the top
         // with newest on top, the bottom with oldest on top), whichever card it's entered from.
         let landing = zoomingIn && level == .all && isLocked ? nil : anchor
-        if zoomingIn { returnOffsets[scale] = collection.contentOffset }
+        if zoomingIn {
+            returnOffsets[scale] = collection.contentOffset
+            enteredAnchors[level] = landing
+        } else {
+            // Leaving this level, so where it was entered no longer applies.
+            enteredAnchors[scale] = nil
+        }
         let returnOffset = zoomingIn ? nil : returnOffsets.removeValue(forKey: level)
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !isZooming,
               let snapshot = collection.snapshotView(afterScreenUpdates: false) else {
@@ -1090,6 +1124,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        // A tap opens something rather than choosing it, so nothing stays selected: otherwise VoiceOver goes on
+        // reading the card or photo as Selected once you're back.
+        collectionView.deselectItem(at: indexPath, animated: false)
         // Called as the finger lifts, so the tap lands with the start of the transition.
         if let cell = collectionView.cellForItem(at: indexPath) {
             openFeedback.impactOccurred(at: cell.center)
