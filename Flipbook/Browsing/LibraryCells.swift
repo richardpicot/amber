@@ -319,6 +319,11 @@ final class PeriodCell: PressableCell {
     /// On a locked card, a wash of the border's colour over the photos, so they look faded while the card itself
     /// stays solid on the page.
     private let veil = UIView()
+    /// A small white padlock in the photos' top-right corner of a locked card, as the photo tiles mark videos.
+    /// A soft shade in the corner, like the one behind a video tile's symbol, keeps it visible on pale photos.
+    private let padlock = UIImageView(image: UIImage(systemName: "lock.fill"))
+    private let padlockShade = CAGradientLayer()
+    private static let padlockShadeSize: CGFloat = 64
     /// Only the card and its shadows press in; the title underneath stays put.
     override var pressedViews: [UIView] { [card, shadow, glow] }
     private var tiles: [PhotoImageView] = []
@@ -384,6 +389,28 @@ final class PeriodCell: PressableCell {
         veil.isUserInteractionEnabled = false
         veil.isHidden = true
         mosaic.addSubview(veil)
+        padlock.tintColor = .white
+        padlock.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        padlock.layer.shadowColor = UIColor.black.cgColor
+        padlock.layer.shadowOpacity = 0.3
+        padlock.layer.shadowRadius = 3
+        padlock.layer.shadowOffset = CGSize(width: 0, height: 1)
+        // Above the veil, so it stays crisp white rather than washed out with the photos.
+        padlock.layer.zPosition = 0.6
+        padlock.isHidden = true
+        padlockShade.type = .radial
+        padlockShade.startPoint = CGPoint(x: 1, y: 0)
+        padlockShade.endPoint = CGPoint(x: 0, y: 1)
+        padlockShade.colors = [UIColor.black.withAlphaComponent(0.35), UIColor.black.withAlphaComponent(0.1), UIColor.black.withAlphaComponent(0)].map(\.cgColor)
+        padlockShade.locations = [0, 0.5, 1]
+        padlockShade.zPosition = 0.55
+        padlockShade.isHidden = true
+        // Moves and shows with the card at once, without Core Animation's implicit fades.
+        padlockShade.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        mosaic.layer.addSublayer(padlockShade)
+        // The card's hint already says it's locked.
+        padlock.isAccessibilityElement = false
+        mosaic.addSubview(padlock)
         sheen.colors = [UIColor.white.withAlphaComponent(Self.sheenTop).cgColor, UIColor.white.withAlphaComponent(Self.sheenBottom).cgColor]
         sheenLine.fillColor = nil
         sheenLine.strokeColor = UIColor.black.cgColor
@@ -414,6 +441,10 @@ final class PeriodCell: PressableCell {
         mosaic.frame = card.bounds.insetBy(dx: border, dy: border)
         mosaic.layer.cornerRadius = innerRadius
         veil.frame = mosaic.bounds
+        let shade = Self.padlockShadeSize
+        padlockShade.frame = CGRect(x: mosaic.bounds.maxX - shade, y: 0, width: shade, height: shade)
+        padlock.sizeToFit()
+        padlock.center = CGPoint(x: mosaic.bounds.maxX - 8 - padlock.bounds.width / 2, y: 8 + padlock.bounds.height / 2)
         shadow.bounds = card.bounds
         shadow.center = card.center
         let glowFrame = AmbientGlow.frame(around: card.bounds)
@@ -487,6 +518,8 @@ final class PeriodCell: PressableCell {
     var locked = false {
         didSet {
             veil.isHidden = !locked
+            padlock.isHidden = !locked
+            padlockShade.isHidden = !locked
             title.textColor = locked ? .tertiaryLabel : .label
             styleEdges()
             accessibilityHint = locked ? lockedHint : openHint
