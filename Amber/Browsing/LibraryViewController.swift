@@ -53,6 +53,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// syncing, keep the grid where it is.
     private var startAtStart = false
     private var observer: NSObjectProtocol?
+    private var editObserver: NSObjectProtocol?
     private var deactivateObserver: NSObjectProtocol?
     /// The photo to reopen at, from the last launch, until the photos holding it have arrived.
     private var restoreAnchor: String?
@@ -134,7 +135,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, autoplayObserver, deactivateObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, editObserver, autoplayObserver, deactivateObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -183,6 +184,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
         observer = NotificationCenter.default.addObserver(forName: PhotoLibrary.didChange, object: library, queue: .main) { [weak self] _ in self?.libraryChanged() }
+        editObserver = NotificationCenter.default.addObserver(forName: PhotoLibrary.photosEdited, object: library, queue: .main) { [weak self] note in
+            self?.photosEdited(note.userInfo?[PhotoLibrary.editedIDsKey] as? Set<String> ?? [])
+        }
         // Saved on going inactive rather than to the background: swiping up to the app switcher only makes the
         // app inactive, and closing it from there may end it without a background notice.
         deactivateObserver = NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -379,6 +383,18 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             scrollToTop(of: id)
         }
         updateMoreHint()
+    }
+
+    /// A photo edited in Photos in a way that keeps its shape, such as with a filter, keeps its tile, so nothing
+    /// is rebuilt. A tile on screen asks for its thumbnail again; one off screen does anyway when it next appears.
+    private func photosEdited(_ ids: Set<String>) {
+        guard scale == .all else { return }
+        for path in collection.indexPathsForVisibleItems {
+            guard let cell = collection.cellForItem(at: path) as? PhotoCell,
+                  sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
+                  case .photo(let photo) = sections[path.section].items[path.item], ids.contains(photo.id) else { continue }
+            cell.photoView.show(photo, library: library, size: thumbnailSize(at: path))
+        }
     }
 
     /// Tiles on screen were given thumbnails for their old size, and know whether they ended a column in the

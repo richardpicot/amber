@@ -8,6 +8,8 @@ import UIKit
 /// library. Debug level, so it costs almost nothing unless someone is watching the console.
 /// Photo identifiers are deliberately never logged.
 private let mediaLog = Logger(subsystem: "com.richardpicot.amber", category: "media")
+/// How each change to the library was handled, to see how often one costs a read of every photo.
+private let changeLog = Logger(subsystem: "com.richardpicot.amber", category: "changes")
 
 /// Whether Amber may download from iCloud things the person hasn't opened: grid previews of videos and
 /// Live Photos, and the photos either side in the viewer. Only on Wi-Fi or wired connections, not on mobile
@@ -32,6 +34,10 @@ enum AutomaticDownloads {
 /// The only PhotoKit boundary. Intentionally exposes no mutation, export, or sharing operations.
 final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     static let didChange = Notification.Name("AmberLibraryChanged")
+    /// Posted when photos on show were edited in a way that keeps their shape, such as a filter. The identifiers
+    /// are under `editedIDsKey`, as a `Set<String>`. An edit that changes a photo's shape arrives as `didChange`.
+    static let photosEdited = Notification.Name("AmberPhotosEdited")
+    static let editedIDsKey = "ids"
     private(set) var authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     /// The photos being browsed: the selected album's, or the whole library's when no album is selected.
     private(set) var photos: [Photo] = []
@@ -65,8 +71,24 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     /// Live Photo video lookups and file copies, kept off the main thread.
     private let mediaQueue = DispatchQueue(label: "com.richardpicot.amber.media", qos: .userInitiated)
     private var generation = 0
-    /// A library change that arrived while a load was running; one more load runs when it finishes.
-    private var reloadPending = false
+
+    /// What the photos on show were read from, kept so that a change to the library can be checked against it.
+    private struct Source {
+        /// PhotoKit's list of the assets, in order. Changes are worked out against this.
+        var result: PHFetchResult<PHAsset>
+        /// The album being browsed, or `nil` for the whole library.
+        var collection: PHAssetCollection?
+        let generation: Int
+        let excluding: Bool
+        let ascending: Bool
+    }
+    // These four are only used on `fetchQueue`, which runs one thing at a time, so they need no lock.
+    private var source: Source?
+    /// Whether a read of `source` is already waiting on the queue.
+    private var readScheduled = false
+    private var albumsScheduled = false
+    /// Photos edited since the last hand-over to the main thread.
+    private var edited: Set<String> = []
 
     var canBrowse: Bool { authorization == .authorized || authorization == .limited }
     /// True only once a finished read found nothing to show. Before the first read finishes the library counts
@@ -130,20 +152,140 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             assets = [:]
             hasLoaded = false
             isLoading = false
+            fetchQueue.async { [weak self] in self?.source = nil }
             stopCaching()
             clearLivePhotoVideos()
             notify()
         }
     }
 
-    /// iCloud can report changes many times a minute while it syncs. Changes during a load are folded into a
-    /// single follow-up load, rather than restarting the read each time.
+    /// PhotoKit calls this on a background queue for every change to the library, and iCloud can cause many a
+    /// minute while it syncs. Most don't touch what Amber shows, so each is checked against the photos last read
+    /// and the library is only read again when it has to be.
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-            guard self.canBrowse else { self.refreshAuthorization(); return }
-            if self.isLoading { self.reloadPending = true } else { self.reload() }
+            if !self.canBrowse { self.refreshAuthorization() }
+        }
+        // On the queue the library is read on, so changes are taken in the order they happened, each against
+        // the result of the one before, and never in the middle of a read.
+        fetchQueue.async { [weak self] in self?.apply(changeInstance) }
+    }
+
+    private func apply(_ change: PHChange) {
+        dispatchPrecondition(condition: .onQueue(fetchQueue))
+        // Nothing has been read yet. The read that's coming starts from the library as it is now.
+        guard var source else { return }
+        refreshAlbumsSoon()
+        if let collection = source.collection, let album = change.changeDetails(for: collection) {
+            guard !album.objectWasDeleted, let current = album.objectAfterChanges,
+                  current.localizedTitle == collection.localizedTitle else {
+                // The album being browsed was renamed or deleted, which `reload` deals with.
+                self.source = nil
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, source.generation == self.generation, self.canBrowse else { return }
+                    self.reload()
+                }
+                return
+            }
+            source.collection = current
+            self.source = source
+        }
+        // `nil` when the change doesn't involve any of these photos.
+        guard let details = change.changeDetails(for: source.result) else { changeLog.debug("change: other photos or albums only"); return }
+        let before = details.fetchResultBeforeChanges, after = details.fetchResultAfterChanges
+        source.result = after
+        self.source = source
+        let sameSet = details.hasIncrementalChanges && !details.hasMoves
+            && (details.removedIndexes?.isEmpty ?? true) && (details.insertedIndexes?.isEmpty ?? true)
+        guard sameSet, !readScheduled, before.count == after.count else {
+            changeLog.debug("change: photos added, removed or reordered, reading again")
+            readSoon()
+            return
+        }
+        // The same photos in the same order, some with new details. Many such changes are to details Amber
+        // doesn't show, such as a favourite, a caption or a face being recognised, and need nothing redrawn.
+        var updated: [PHAsset] = []
+        for index in details.changedIndexes ?? [] {
+            let old = before.object(at: index), new = after.object(at: index)
+            let hidden = source.excluding && Self.isScreenCapture(new.mediaSubtypes)
+            guard old.localIdentifier == new.localIdentifier, Self.photo(for: old) == Self.photo(for: new),
+                  hidden == (source.excluding && Self.isScreenCapture(old.mediaSubtypes)) else {
+                changeLog.debug("change: a photo's date, shape or kind changed, reading again")
+                readSoon()
+                return
+            }
+            if hidden { continue }
+            updated.append(new)
+            if change.changeDetails(for: old)?.assetContentChanged == true { edited.insert(new.localIdentifier) }
+        }
+        changeLog.debug("change: \(updated.count) photos updated without a read, \(self.edited.count) edited")
+        guard !updated.isEmpty else { return }
+        let edited = edited
+        self.edited = []
+        DispatchQueue.main.async { [weak self] in
+            guard let self, source.generation == self.generation else { return }
+            // Image requests go through these, so they're kept up to date even when nothing is redrawn.
+            for asset in updated where self.assets[asset.localIdentifier] != nil { self.assets[asset.localIdentifier] = asset }
+            self.notify(edited: edited)
+        }
+    }
+
+    /// Reads the photos again from `source`. Changes already waiting on the queue are applied first, so a burst
+    /// of them is followed by one read, not one each.
+    private func readSoon() {
+        dispatchPrecondition(condition: .onQueue(fetchQueue))
+        guard !readScheduled else { return }
+        readScheduled = true
+        fetchQueue.async { [weak self] in
+            guard let self else { return }
+            self.readScheduled = false
+            guard let source = self.source else { return }
+            let started = Date()
+            let read = Self.read(source.result, excluding: source.excluding)
+            changeLog.debug("read \(read.photos.count) photos again in \(Self.ms(since: started)) ms")
+            let edited = self.edited
+            self.edited = []
+            DispatchQueue.main.async {
+                guard source.generation == self.generation else { return }
+                // An album left with nothing to show falls back to the whole library.
+                if source.collection != nil && read.photos.isEmpty { self.reload(); return }
+                // The fetch is in the order asked for at the time. `setOldestFirst` may have turned the photos
+                // round since, without reading them again.
+                let photos = source.ascending == self.oldestFirst ? read.photos : read.photos.reversed()
+                let changed = photos != self.photos || read.hidden != self.hiddenScreenCaptureCount
+                self.photos = photos
+                self.assets = read.assets
+                self.hiddenScreenCaptureCount = read.hidden
+                if changed { self.notify() }
+                self.notify(edited: edited)
+            }
+        }
+    }
+
+    /// The album list depends on more than the photos on show, so any change may alter it. Reading it is
+    /// cheap next to reading the photos, and it's read at most once a second however many changes arrive.
+    private func refreshAlbumsSoon() {
+        dispatchPrecondition(condition: .onQueue(fetchQueue))
+        guard !albumsScheduled else { return }
+        albumsScheduled = true
+        fetchQueue.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            self.albumsScheduled = false
+            guard let excluding = self.source?.excluding else { return }
+            self.readAlbums(excludingScreenCaptures: excluding)
+        }
+    }
+
+    /// Albums don't depend on which photos are being browsed, so the list is kept even if another read has
+    /// started since; that read brings a newer list after this one.
+    private func readAlbums(excludingScreenCaptures excluding: Bool) {
+        let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.canBrowse, excluding == self.excludesScreenCaptures, albums != self.albums else { return }
+            self.albums = albums
+            self.notify()
         }
     }
 
@@ -197,7 +339,6 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     /// on screen, such as years collapsing to just the latest. `isLoading` stays true until every photo arrives.
     private func reload() {
         generation += 1
-        reloadPending = false
         // With oldest on top the grid opens at the bottom, on the newest photos, which the fetch reaches last,
         // so a first batch from the top wouldn't be on screen. That order loads in one go instead.
         let progressive = photos.isEmpty && !oldestFirst && firstLoadIsProgressive
@@ -208,6 +349,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         isLoading = true
         notify()
         fetchQueue.async { [weak self] in
+            guard let self else { return }
             // The chosen album, looked up directly so photos don't wait for the album list.
             let collection = albumID.flatMap {
                 PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0], options: nil).firstObject
@@ -216,57 +358,60 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             let options = Self.mediaOptions()
             options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: ascending)]
             let result = collection.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
-            var photos: [Photo] = []
-            var assets: [String: PHAsset] = [:]
-            var hidden = 0
-            var sentFirstBatch = false
-            result.enumerateObjects { asset, _, _ in
-                // Filtered here rather than in the fetch predicate: this loop already visits every asset,
-                // and it can count what it hides for the empty screen.
-                if excluding && Self.isScreenCapture(asset.mediaSubtypes) { hidden += 1; return }
-                photos.append(Photo(id: asset.localIdentifier, date: asset.creationDate, width: asset.pixelWidth, height: asset.pixelHeight,
-                                    duration: asset.mediaType == .video ? asset.duration : nil,
-                                    isLive: asset.mediaSubtypes.contains(.photoLive)))
-                assets[asset.localIdentifier] = asset
-                if progressive && !sentFirstBatch && photos.count == Self.firstBatch {
-                    sentFirstBatch = true
-                    let (firstPhotos, firstAssets) = (photos, assets)
-                    DispatchQueue.main.async {
-                        guard let self, requestGeneration == self.generation else { return }
-                        self.photos = firstPhotos
-                        self.assets = firstAssets
-                        self.selectedAlbum = album
-                        self.notify()
-                    }
+            // Changes that arrive during the read wait on this queue behind it, then are checked against this.
+            self.source = Source(result: result, collection: collection, generation: requestGeneration, excluding: excluding, ascending: ascending)
+            let read = Self.read(result, excluding: excluding, firstBatch: !progressive ? nil : { firstPhotos, firstAssets in
+                DispatchQueue.main.async {
+                    guard requestGeneration == self.generation else { return }
+                    self.photos = firstPhotos
+                    self.assets = firstAssets
+                    self.selectedAlbum = album
+                    self.notify()
                 }
-            }
+            })
             DispatchQueue.main.async {
-                guard let self, requestGeneration == self.generation else { return }
+                guard requestGeneration == self.generation else { return }
                 // A deleted album, or one left with nothing to show, falls back to the whole library.
-                if albumID != nil && (collection == nil || photos.isEmpty) {
+                if albumID != nil && (collection == nil || read.photos.isEmpty) {
                     self.selectedAlbumID = nil
                     UserDefaults.standard.removeObject(forKey: Self.selectedAlbumKey)
                     self.reload()
                     return
                 }
-                self.photos = photos
-                self.assets = assets
-                self.hiddenScreenCaptureCount = hidden
+                self.photos = read.photos
+                self.assets = read.assets
+                self.hiddenScreenCaptureCount = read.hidden
                 self.selectedAlbum = album
                 self.hasLoaded = true
                 self.isLoading = false
                 self.notify()
-                if self.reloadPending { self.reload() }
             }
-            // Albums last: only the menu needs them. They don't depend on which photos are being browsed, so the
-            // list is kept even if another read has started since; that read brings a newer list after this one.
-            let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
-            DispatchQueue.main.async {
-                guard let self, self.canBrowse, excluding == self.excludesScreenCaptures, albums != self.albums else { return }
-                self.albums = albums
-                self.notify()
-            }
+            // Albums last: only the menu needs them.
+            self.readAlbums(excludingScreenCaptures: excluding)
         }
+    }
+
+    private static func photo(for asset: PHAsset) -> Photo {
+        Photo(id: asset.localIdentifier, date: asset.creationDate, width: asset.pixelWidth, height: asset.pixelHeight,
+              duration: asset.mediaType == .video ? asset.duration : nil, isLive: asset.mediaSubtypes.contains(.photoLive))
+    }
+
+    /// Reads every photo out of a fetch result, which is the slow part of loading a large library. `firstBatch`
+    /// is called once, part-way, with the first screenful.
+    private static func read(_ result: PHFetchResult<PHAsset>, excluding: Bool, firstBatch: (([Photo], [String: PHAsset]) -> Void)? = nil)
+        -> (photos: [Photo], assets: [String: PHAsset], hidden: Int) {
+        var photos: [Photo] = []
+        var assets: [String: PHAsset] = [:]
+        var hidden = 0
+        result.enumerateObjects { asset, _, _ in
+            // Filtered here rather than in the fetch predicate: this loop already visits every asset,
+            // and it can count what it hides for the empty screen.
+            if excluding && isScreenCapture(asset.mediaSubtypes) { hidden += 1; return }
+            photos.append(photo(for: asset))
+            assets[asset.localIdentifier] = asset
+            if photos.count == Self.firstBatch { firstBatch?(photos, assets) }
+        }
+        return (photos, assets, hidden)
     }
 
     /// Photos and videos, excluding hidden items and extra burst frames, as in the library view.
@@ -494,4 +639,8 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 
     func stopCaching() { manager.stopCachingImagesForAllAssets() }
     private func notify() { NotificationCenter.default.post(name: Self.didChange, object: self) }
+    private func notify(edited: Set<String>) {
+        guard !edited.isEmpty else { return }
+        NotificationCenter.default.post(name: Self.photosEdited, object: self, userInfo: [Self.editedIDsKey: edited])
+    }
 }
