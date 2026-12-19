@@ -151,8 +151,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.delegate = self
         collection.prefetchDataSource = self
         collection.contentInset.bottom = 28
-        // Month and year cards keep clear of a side safe area, such as the vertical status bar on iPhone Duo. All
-        // photos runs edge to edge underneath it, as in Photos.
+        // Month and year cards keep clear of a side safe area: the Dynamic Island of an iPhone in landscape, or the
+        // vertical status bar on iPhone Duo. All photos runs edge to edge underneath it, as in Photos.
         layout.sectionInsetReference = .fromSafeArea
         collection.accessibilityIdentifier = "photoLibrary"
         collection.register(PhotoCell.self, forCellWithReuseIdentifier: "photo")

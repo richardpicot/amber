@@ -30,22 +30,6 @@ final class MasonryLayout: UICollectionViewLayout {
         return min(max(ratio, 0.66), 1.6)
     }
 
-    /// How far the tiles keep in from each side of `view`: its safe area, such as the Dynamic Island and rounded
-    /// corners of an iPhone in landscape, except on the edge holding iPhone Duo's vertical status bar. Photos run
-    /// under that, as they do under the status bar at the top.
-    static func sideInsets(of view: UIView) -> (left: CGFloat, right: CGFloat) {
-        var left = view.safeAreaInsets.left, right = view.safeAreaInsets.right
-        if #available(iOS 27.1, *) {
-            let rightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-            switch view.traitCollection.verticalBarEdge {
-            case .leading: if rightToLeft { right = 0 } else { left = 0 }
-            case .trailing: if rightToLeft { left = 0 } else { right = 0 }
-            default: break
-            }
-        }
-        return (left, right)
-    }
-
     /// Two columns on iPhone and in narrow iPad windows, three on a portrait iPad, and four once the width is past
     /// any portrait iPad (the 13-inch is 1032 points), which in practice means a landscape iPad or a wide window.
     static func columns(for width: CGFloat) -> Int { width > 1050 ? 4 : width > 650 ? 3 : 2 }
@@ -103,8 +87,8 @@ final class MasonryLayout: UICollectionViewLayout {
 
     /// Whether the photos have changed since the tiles were last placed.
     private var dataChanged = true
-    /// The width and side insets the tiles were last placed for.
-    private var placedFor: (width: CGFloat, left: CGFloat, right: CGFloat) = (-1, 0, 0)
+    /// The width the tiles were last placed for.
+    private var placedFor: CGFloat = -1
 
     override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
         super.invalidateLayout(with: context)
@@ -116,7 +100,9 @@ final class MasonryLayout: UICollectionViewLayout {
     /// the tiles of the photos it last showed.
     func photosChanged() { dataChanged = true }
 
-    /// Places every tile, but only when the photos, the width or the side insets have changed. The collection
+    /// Places every tile, but only when the photos or the width have changed. The tiles span the collection view's
+    /// whole width, ignoring the safe area at its sides, so the grid runs edge to edge as it does in Photos: under
+    /// the Dynamic Island of an iPhone in landscape and under iPhone Duo's vertical status bar. The collection
     /// view also asks for a new layout whenever its insets change, which happens on every frame while the
     /// navigation bar tucks away or comes back; placing every tile again each time made scrolling judder.
     override func prepare() {
@@ -126,21 +112,16 @@ final class MasonryLayout: UICollectionViewLayout {
             contentHeight = 0; tallestItem = 0; columnEnds = []; dataChanged = true
             return
         }
-        // Turning the phone the other way round swaps the sides without changing the width, so both sides are
-        // part of what the placement depends on.
-        let insets = Self.sideInsets(of: collectionView)
-        let key = (width: collectionView.bounds.width, left: insets.left, right: insets.right)
+        let width = collectionView.bounds.width
         let count = collectionView.numberOfItems(inSection: 0)
-        guard dataChanged || key != placedFor || count != frames.count else { return }
+        guard dataChanged || width != placedFor || count != frames.count else { return }
         // The ratios depend only on the photos, so a new width reuses them.
         if dataChanged || count != ratios.count {
             ratios = (0..<count).map { heightRatio(IndexPath(item: $0, section: 0)) }
         }
         dataChanged = false
-        placedFor = key
-        let width = key.width - key.left - key.right
+        placedFor = width
         frames = Self.frames(ratios: ratios, width: width, columns: Self.columns(for: width), spacing: spacing)
-        if key.left != 0 { frames = frames.map { $0.offsetBy(dx: key.left, dy: 0) } }
         attributes = [:]
         tallestItem = frames.map(\.height).max() ?? 0
         contentHeight = (frames.map(\.maxY).max() ?? 0) + spacing

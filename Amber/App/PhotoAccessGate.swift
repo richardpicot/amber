@@ -38,9 +38,8 @@ final class PlaceholderGridView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
-        // In from the sides as far as the grid's photos are.
-        let insets = MasonryLayout.sideInsets(of: self)
-        let width = bounds.width - insets.left - insets.right
+        // Edge to edge, as the grid's photos are.
+        let width = bounds.width
         let columns = MasonryLayout.columns(for: width)
         // Enough tiles to fill the screen, whatever its height.
         let count = max(12, Int(bounds.height / (width / CGFloat(columns))) * columns + columns * 2)
@@ -55,7 +54,7 @@ final class PlaceholderGridView: UIView {
         let ratios = (0..<tiles.count).map { Self.ratios[$0 % Self.ratios.count] }
         let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: columns, spacing: Self.spacing)
         // Starts where the grid's first photos do: below the bar.
-        for (tile, frame) in zip(tiles, frames) { tile.frame = frame.offsetBy(dx: insets.left, dy: safeAreaInsets.top) }
+        for (tile, frame) in zip(tiles, frames) { tile.frame = frame.offsetBy(dx: 0, dy: safeAreaInsets.top) }
     }
 }
 
