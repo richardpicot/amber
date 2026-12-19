@@ -198,6 +198,8 @@ final class PhotoCell: PressableCell {
         styleEdges()
         clip.clipsToBounds = true
         clip.isUserInteractionEnabled = false
+        // With a trackpad or mouse on iPad, the tile lights up under the pointer, as buttons do.
+        hoverStyle = UIHoverStyle(effect: .highlight, shape: .rect(cornerRadius: Self.radius))
         contentView.addSubview(clip)
         clip.pin(to: contentView)
         clip.addSubview(photoView)
@@ -316,6 +318,10 @@ final class PeriodCell: PressableCell {
     private let glow = UIImageView()
     private var glowKey: String?
     private var glowPending = false
+    /// The card size the glow was made for. A glow is made to one size, so when the card changes size, as
+    /// when an iPad window is resized or rotated or an iPhone Duo opens, it's made again rather than stretched,
+    /// which would push its colour out past the card's sides and corners.
+    private var glowSize: CGSize = .zero
     /// On a locked card, a wash of the border's colour over the photos, so they look faded while the card itself
     /// stays solid on the page.
     private let veil = UIView()
@@ -438,6 +444,9 @@ final class PeriodCell: PressableCell {
         // Placed by bounds and centre rather than frame, so layout stays correct while they're pressed.
         card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         card.center = CGPoint(x: width / 2, y: height / 2)
+        // With a trackpad or mouse on iPad, the card lights up under the pointer; its title below doesn't.
+        hoverStyle = UIHoverStyle(effect: .highlight, shape: .fixedRect(CGRect(x: 0, y: 0, width: width, height: height),
+                                                                        cornerRadius: Self.outerRadius))
         mosaic.frame = card.bounds.insetBy(dx: border, dy: border)
         mosaic.layer.cornerRadius = innerRadius
         veil.frame = mosaic.bounds
@@ -460,6 +469,7 @@ final class PeriodCell: PressableCell {
         layoutSheen()
         // Lined up with the photos' edge inside the border, not the card's outer edge.
         title.frame = CGRect(x: textInset, y: height + Self.textGap, width: width - textInset - border, height: title.font.lineHeight)
+        if glowKey != nil, glowSize != .zero, card.bounds.size != glowSize { scheduleGlow() }
     }
 
     /// Traces the photo area's rounded edge and each photo, inset by half the line's width so the line sits
@@ -508,6 +518,7 @@ final class PeriodCell: PressableCell {
         tiles.forEach { $0.reset() }
         glow.image = nil
         glowKey = nil
+        glowSize = .zero
         styleEdges()
     }
 
@@ -595,9 +606,12 @@ final class PeriodCell: PressableCell {
         }
         guard !pieces.isEmpty else { return }
         let key = "\(groupID)#\(pieces.count)/\(shown.count)"
+        let size = card.bounds.size
+        glowSize = size
         var cached = true
-        AmbientGlow.make(key: key, size: card.bounds.size, pieces: pieces) { [weak self] glow in
-            guard let self, self.glowKey == groupID else { return }
+        AmbientGlow.make(key: key, size: size, pieces: pieces) { [weak self] glow in
+            // A glow for an earlier size can finish after the card has changed size again.
+            guard let self, self.glowKey == groupID, self.glowSize == size else { return }
             AmbientGlow.show(glow, in: self.glow, fading: !cached)
         }
         cached = false

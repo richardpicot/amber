@@ -31,7 +31,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
     private let library: PhotoLibrary
-    private let layout = UICollectionViewFlowLayout()
+    private let layout = PeriodLayout()
     /// All photos uses a two-column masonry grid; years and months use the flow layout.
     private let masonry = MasonryLayout()
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -216,6 +216,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // So the menu bar's View commands and their shortcuts reach this screen (see `AppDelegate.buildMenu`).
+        // UIKit hands first responder back when something presented over the library is dismissed.
+        becomeFirstResponder()
         updateMotionPreviews()
         showWelcomeIfNeeded()
         // Photos that arrived before the screen showed fill in now, where they can be seen.
@@ -746,15 +749,56 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let options = [(title: "Newest on top", symbol: "arrow.up", oldest: false),
                        (title: "Oldest on top", symbol: "arrow.down", oldest: true)].map { option in
             UIAction(title: option.title, image: UIImage(systemName: option.symbol),
-                     state: library.oldestFirst == option.oldest ? .on : .off) { [weak self] _ in
-                guard let self, self.library.oldestFirst != option.oldest else { return }
-                // The library re-reads in the new order; the grid then opens at its start.
-                self.startAtStart = true
-                self.library.setOldestFirst(option.oldest)
-            }
+                     state: library.oldestFirst == option.oldest ? .on : .off) { [weak self] _ in self?.sort(oldestFirst: option.oldest) }
         }
         return UIMenu(title: "Sort by", subtitle: library.oldestFirst ? "Oldest on top" : "Newest on top",
                       image: UIImage(systemName: "arrow.up.arrow.down"), children: options)
+    }
+
+    private func sort(oldestFirst: Bool) {
+        guard library.oldestFirst != oldestFirst else { return }
+        // The library re-reads in the new order; the grid then opens at its start.
+        startAtStart = true
+        library.setOldestFirst(oldestFirst)
+    }
+
+    // MARK: Menu bar
+
+    // The View menu's commands on iPad, built in `AppDelegate.buildMenu`, with ⌘1, ⌘2 and ⌘3 for the levels.
+    // They do what the same rows in the bar button's menu do, and are greyed out whenever those rows are, or
+    // while something covers the grid, such as the viewer or the welcome.
+    override var canBecomeFirstResponder: Bool { true }
+
+    /// Shows a level; the command's property list is the level's raw value.
+    @objc func showTimescale(_ sender: UICommand) {
+        guard let raw = sender.propertyList as? Int, let level = Timescale(rawValue: raw) else { return }
+        zoom(to: level, anchor: visibleAnchor())
+    }
+
+    /// Sets the sort order; the command's property list is whether the oldest photos go on top.
+    @objc func sortOldestFirst(_ sender: UICommand) {
+        guard let oldest = sender.propertyList as? Bool else { return }
+        sort(oldestFirst: oldest)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        let browsing = isPhotoMode && library.authorization != .notDetermined && presentedViewController == nil && !isZooming
+        if action == #selector(showTimescale(_:)) {
+            guard browsing, let raw = (sender as? UICommand)?.propertyList as? Int, let level = Timescale(rawValue: raw) else { return false }
+            return isAvailable(level)
+        }
+        if action == #selector(sortOldestFirst(_:)) { return browsing }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    /// Ticks the current level and sort order.
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        if command.action == #selector(showTimescale(_:)), let raw = command.propertyList as? Int {
+            command.state = raw == scale.rawValue ? .on : .off
+        } else if command.action == #selector(sortOldestFirst(_:)), let oldest = command.propertyList as? Bool {
+            command.state = library.oldestFirst == oldest ? .on : .off
+        }
     }
 
     private func screenCaptureToggle() -> UIAction {
@@ -1190,10 +1234,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let width = collectionView.bounds.width - collectionView.safeAreaInsets.left - collectionView.safeAreaInsets.right
-        // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes. Years are one
-        // full-width column of wide cards (two on iPad); months are two columns of square cards (three on iPad).
+        // Years and months. All photos uses `MasonryLayout` instead of these flow layout sizes. Months have as many
+        // columns of square cards as All photos has photos; years have one fewer, of wide cards: one column on
+        // iPhone, up to three on a landscape iPad.
         let years = scale == .years
-        let columns: CGFloat = years ? (width > 650 ? 2 : 1) : (width > 650 ? 3 : 2)
+        let months = CGFloat(MasonryLayout.columns(for: width))
+        let columns = years ? months - 1 : months
         let itemWidth = floor((width - 2 * PeriodCell.margin - (columns - 1) * PeriodCell.columnSpacing) / columns)
         return CGSize(width: itemWidth, height: PeriodCell.height(forWidth: itemWidth, aspect: years ? 0.75 : 1, largeTitle: years))
     }
@@ -1232,5 +1278,18 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         library.preheat(thumbnails(at: indexPaths), stop: true)
+    }
+}
+
+/// The flow layout behind Years and Months. Card sizes come from the grid's width, so a change of width asks
+/// for them again as part of the bounds change itself. Waiting for the view controller's next layout pass is
+/// not enough: shrinking an iPad window quickly could leave cards sized for the wider window.
+private final class PeriodLayout: UICollectionViewFlowLayout {
+    override func invalidationContext(forBoundsChange newBounds: CGRect) -> UICollectionViewLayoutInvalidationContext {
+        let context = super.invalidationContext(forBoundsChange: newBounds)
+        if let context = context as? UICollectionViewFlowLayoutInvalidationContext, newBounds.width != collectionView?.bounds.width {
+            context.invalidateFlowLayoutDelegateMetrics = true
+        }
+        return context
     }
 }

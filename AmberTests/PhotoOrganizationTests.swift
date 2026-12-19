@@ -33,9 +33,16 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(text(3723), "1:02:03", "An hour or more shows hours.")
     }
 
+    func testColumnsGrowWithWidth() {
+        XCTAssertEqual(MasonryLayout.columns(for: 402), 2, "iPhone")
+        XCTAssertEqual(MasonryLayout.columns(for: 834), 3, "Portrait iPad")
+        XCTAssertEqual(MasonryLayout.columns(for: 1032), 3, "Portrait 13-inch iPad")
+        XCTAssertEqual(MasonryLayout.columns(for: 1133), 4, "Landscape iPad mini")
+    }
+
     func testMasonryPlacesEveryTileOnceWithoutOverlap() {
-        // Widths for a small iPhone, a large iPhone and an iPad (which gets three columns).
-        for width: CGFloat in [320, 402, 834] {
+        // Widths for a small iPhone, a large iPhone, a portrait iPad (three columns) and a landscape iPad (four).
+        for width: CGFloat in [320, 402, 834, 1194] {
             let columns = MasonryLayout.columns(for: width)
             for count in [0, 4, 7, 60] {
                 // A repeating mix of landscape, square and portrait tiles.
@@ -56,7 +63,7 @@ final class PhotoOrganizationTests: XCTestCase {
     }
 
     func testOneToThreePhotosFillTheWidth() {
-        for width: CGFloat in [320, 402, 834] {
+        for width: CGFloat in [320, 402, 834, 1194] {
             for ratios: [CGFloat] in [[0.75], [1.33], [0.75, 1.33], [1.6, 0.66], [0.75, 1, 1.33], [1.6, 0.66, 1.2]] {
                 let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: MasonryLayout.columns(for: width), spacing: 8)
                 XCTAssertEqual(frames.count, ratios.count)

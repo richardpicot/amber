@@ -25,8 +25,9 @@ final class MasonryLayout: UICollectionViewLayout {
         return min(max(ratio, 0.66), 1.6)
     }
 
-    /// Two columns on iPhone, three on wider screens.
-    static func columns(for width: CGFloat) -> Int { width > 650 ? 3 : 2 }
+    /// Two columns on iPhone and in narrow iPad windows, three on a portrait iPad, and four once the width is past
+    /// any portrait iPad (the 13-inch is 1032 points), which in practice means a landscape iPad or a wide window.
+    static func columns(for width: CGFloat) -> Int { width > 1050 ? 4 : width > 650 ? 3 : 2 }
 
     /// Places tiles of the given height ratios into columns. Pure and deterministic, so it can be tested
     /// without a collection view. Frames come out in placement order, and their `minY` never decreases.

@@ -135,6 +135,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         super.viewDidAppear(animated)
         updateSound()
         if !hasOpened { hasOpened = true; open() }
+        // So a hardware keyboard's keys reach `keyCommands`.
+        becomeFirstResponder()
     }
 
     /// Shows or hides the bar buttons and status bar. A tap is a deliberate choice, so it also cancels any
@@ -429,6 +431,25 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         if completed, let current = currentPage { currentIndex = current.index; photoChanged() }
     }
     override func accessibilityPerformEscape() -> Bool { close(); return true }
+
+    // With a hardware keyboard on iPad, the arrow keys move between photos and Escape closes the viewer, as in
+    // Photos. Left and right swap in right-to-left languages, where the photos run the other way.
+    override var canBecomeFirstResponder: Bool { true }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let commands = [
+            UIKeyCommand(title: "Previous Photo", action: #selector(previousPhotoKey), input: UIKeyCommand.inputLeftArrow),
+            UIKeyCommand(title: "Next Photo", action: #selector(nextPhotoKey), input: UIKeyCommand.inputRightArrow),
+            UIKeyCommand(title: "Close", action: #selector(closeKey), input: UIKeyCommand.inputEscape),
+        ]
+        // Otherwise the system can take the arrow keys for moving keyboard focus.
+        for command in commands { command.wantsPriorityOverSystemBehavior = true }
+        return commands
+    }
+
+    @objc private func previousPhotoKey() { _ = step(view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 : -1) }
+    @objc private func nextPhotoKey() { _ = step(view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1) }
+    @objc private func closeKey() { close() }
 }
 
 final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {

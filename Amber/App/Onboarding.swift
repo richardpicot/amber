@@ -236,20 +236,16 @@ final class WelcomeViewController: OnboardingPage {
         content.addArrangedSubview(icon)
         content.setCustomSpacing(60, after: icon)
 
-        // The gem is centred; the words are aligned to the leading edge, lined up with the button's edge (the footer
-        // insets it by 6 points), as in the welcome screens of Apple's own apps such as Health.
         let title = label("Welcome to Amber", font: Typeface.rounded(24, weight: .bold, scalingLike: .title2), color: .label)
-        title.textAlignment = .natural
+        title.textAlignment = .center
         title.accessibilityTraits = .header
         content.addArrangedSubview(title)
 
         let description = label("A simple, view-only photo library for little ones to explore freely, with no option to delete, edit, or share.",
                                 font: Typeface.rounded(.body), color: .secondaryLabel)
-        description.textAlignment = .natural
+        description.textAlignment = .center
         content.addArrangedSubview(description)
-        for text in [title, description] {
-            text.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -12).isActive = true
-        }
+        description.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
 
         // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it doesn't say
         // Allow. The library behind explains the request before iOS shows it.

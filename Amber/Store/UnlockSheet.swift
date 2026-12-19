@@ -140,18 +140,23 @@ final class UnlockSheetController: UIViewController {
             topBar.topAnchor.constraint(equalTo: view.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            close.topAnchor.constraint(equalTo: topBar.topAnchor, constant: 16),
-            close.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -8),
+            close.topAnchor.constraint(equalTo: topBar.topAnchor, constant: Self.closeTop),
+            close.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -Self.closeBottom),
             close.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -16),
-            close.widthAnchor.constraint(equalToConstant: 44),
-            close.heightAnchor.constraint(equalToConstant: 44),
+            close.widthAnchor.constraint(equalToConstant: Self.closeSize),
+            close.heightAnchor.constraint(equalToConstant: Self.closeSize),
         ])
         // iPad's form sheet takes its size from here.
         preferredContentSize = CGSize(width: 480, height: fittingHeight() + 20)
     }
 
-    /// Space above the gem.
-    private static let topMargin: CGFloat = 40
+    /// The strip across the top holding Close: the button and the space above and below it.
+    private static let closeTop: CGFloat = 16
+    private static let closeSize: CGFloat = 44
+    private static let closeBottom: CGFloat = 8
+    /// Space above the gem: the height of the strip, so the gem starts clear of the soft scroll edge behind it
+    /// rather than under its blur.
+    private static let topMargin: CGFloat = closeTop + closeSize + closeBottom
     private var bottom: NSLayoutConstraint!
     private var minimumHeight: NSLayoutConstraint!
 

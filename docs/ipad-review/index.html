@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amber on iPad: review</title>
+<style>
+  :root { --ink: #1d1b19; --muted: #6b655e; --line: #e6e1da; --amber: #e8771a; --bg: #fbfaf8; --ok: #2f7d4f; --ask: #a35a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 24px; margin: 64px 0 8px; padding-top: 24px; border-top: 1px solid var(--line); }
+  h3 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 18px; }
+  code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1ede7; padding: 1px 5px; border-radius: 4px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 28px 0 0; }
+  .summary div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .summary b { display: block; font-size: 28px; line-height: 1.1; }
+  .item { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 20px 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .fixed .tag { background: #e3f1e8; color: var(--ok); }
+  .ask .tag { background: #fbecd9; color: var(--ask); }
+  .info .tag { background: #ecebe8; color: var(--muted); }
+  .pairs { display: grid; gap: 16px; margin-top: 16px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  figure { margin: 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: #eee; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  figcaption b { color: var(--ink); }
+  .narrow { max-width: 760px; }
+  .why { background: #f7f4ef; border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-size: 15px; }
+  .why p { margin: 0; }
+  .files { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 12px; background: #fff; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  ol.options { margin: 8px 0 0; padding-left: 20px; }
+  ol.options li { margin-bottom: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+  @media (max-width: 720px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Amber on iPad</h1>
+<p class="lede">Second round. I made changes A, B and C as you chose, kept Amber to one window, and put the welcome text back to centred on every device. I checked each change on the iPad Pro 11-inch simulator (iOS 27.3) wherever the simulator could exercise it.</p>
+<p class="meta">19 December 2026 · branch <code>claude/amber-ipad</code>, from <code>main</code> at 032b6dc · unit tests pass · nothing committed yet</p>
+
+<div class="summary">
+  <div><b>7</b>changes: two resize fixes, columns, menu bar, keyboard and pointer, welcome text, unlock sheet gem</div>
+  <div><b>D</b>kept: one window</div>
+  <div><b>4</b>things to try on a real iPad: ⌘ shortcuts, Escape, pointer highlights, the edge swipe</div>
+</div>
+
+<h2>How iPad windows work now</h2>
+<p>On iPadOS 26 and later, every app can run in a <b>resizable window</b>: you drag the handle in the bottom-right corner, and the window can be anything from roughly phone-sized up to the full screen. The three dots at the top left are the window controls. A window that isn't full screen also gets a <b>menu bar</b> at the top of the screen, as on a Mac.</p>
+<p>Amber's project settings were already right for this. It has a launch screen, iPad allows all four orientations, and it doesn't use the old "requires full screen" opt-out. Its layouts are based on the width of the window, not the type of device, so a narrow iPad window gets the iPhone layout automatically.</p>
+
+<h2>Changes</h2>
+
+<div class="item fixed">
+  <span class="tag">Fix 1</span>
+  <h3>Months and Years kept cards sized for the wider window after a quick resize</h3>
+  <p>If you shrank the window quickly, Months could end up with one column of cards still sized for the wider window, with big gaps at the sides. The cards stayed like that until the window was resized again.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="shots/b-narrow-months.jpg" alt="Before: a narrow window showing one column of month cards too small for the window"><figcaption><b>Before</b> · one column of cards, sized for the wider window</figcaption></figure>
+      <figure><img src="shots/a-narrow-months.jpg" alt="After: the same narrow window showing two columns of month cards"><figcaption><b>After</b> · the same quick shrink gives two columns</figcaption></figure>
+    </div>
+  </div>
+  <div class="why">
+    <p><b>Why it happened.</b> The card sizes come from the window's width. Amber asked for new sizes from the screen's own layout pass, which runs after the grid has already changed size. When the window shrank quickly, the grid could lay out before that request arrived and keep the old sizes. Now the grid's layout asks for new card sizes itself, as part of the size change. Apple documents this approach for its standard grid layout (<code>invalidationContext(forBoundsChange:)</code> with <code>invalidateFlowLayoutDelegateMetrics</code>).</p>
+  </div>
+  <p class="files">Amber/Browsing/LibraryViewController.swift: a small <code>PeriodLayout</code> subclass of the grid layout, used by Months and Years</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Fix 2</span>
+  <h3>Card glows were stretched after a resize</h3>
+  <p>The coloured glow behind each Months and Years card is a blurred copy of its photos, made to fit the card's size. Cards made it only when their photos loaded, never when they changed size. So after a resize, rotation, a change in column count or an iPhone Duo opening, each card kept a glow made for its old size, stretched to the new one. On cards that had shrunk, the colour pushed out past the rounded corners and sides. You can see this as the green corner on September and the brown smear under August.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="shots/b-card-glow.jpg" alt="Before: coloured glow showing past the corners and sides of the month cards"><figcaption><b>Before</b> · glows made for the wider cards</figcaption></figure>
+      <figure><img src="shots/a-card-glow.jpg" alt="After: glows sitting tight under the month cards"><figcaption><b>After</b> · the same shrink, glows remade to fit</figcaption></figure>
+    </div>
+  </div>
+  <div class="why">
+    <p>Each card now remembers the size its glow was made for, and remakes the glow whenever the card's size changes, as photo tiles already do. Glows are tiny images, blurred off the main thread and cached by size, so this stays cheap while a window is being dragged. A glow that finishes after the card has already changed size again is thrown away, not shown.</p>
+  </div>
+  <p class="files">Amber/Browsing/LibraryCells.swift: <code>PeriodCell</code></p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">A · done</span>
+  <h3>Four columns in landscape</h3>
+  <p>All photos and Months go up to four columns and Years up to three. Portrait iPads and iPhones keep their current column counts.</p>
+  <div class="pairs">
+    <div class="pair">
+      <figure><img src="shots/b-landscape-library.jpg" alt="Before: landscape All photos in three columns"><figcaption><b>Before</b> · All photos, 3 columns</figcaption></figure>
+      <figure><img src="shots/a-landscape-library.jpg" alt="After: landscape All photos in four columns"><figcaption><b>After</b> · 4 columns</figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img src="shots/b-landscape-months.jpg" alt="Before: landscape Months with three cards per row"><figcaption><b>Before</b> · Months, 3 per row</figcaption></figure>
+      <figure><img src="shots/a-landscape-months.jpg" alt="After: landscape Months with room for four cards per row"><figcaption><b>After</b> · room for 4 (the test library has only three months a year, hence the gap)</figcaption></figure>
+    </div>
+    <div class="pair narrow">
+      <figure><img src="shots/a-landscape-years.jpg" alt="After: landscape Years with three cards per row"><figcaption><b>After</b> · Years, 3 per row</figcaption></figure>
+    </div>
+  </div>
+  <div class="why">
+    <p><b>Why "wider than 1050 points" and not "in landscape".</b> In a resizable window, rotating the iPad doesn't tell you how much room the app has: a landscape iPad can hold a narrow window. So the grid looks at its own width. Every portrait iPad is 1032 points wide or less (the 13-inch), and every landscape iPad is 1133 or more (the mini), so 1050 gives four columns in landscape and never in portrait. A window dragged wider than 1050 also gets four, which is what you'd want. The rule lives in one place, <code>MasonryLayout.columns(for:)</code>. Months use the same count and Years one fewer, so the three views stay in step.</p>
+  </div>
+  <p class="files">Amber/Browsing/MasonryLayout.swift, LibraryViewController.swift · new unit test for the column counts</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">B · done</span>
+  <h3>A tidier menu bar, with View commands and shortcuts</h3>
+  <p>The Format menu has gone, and so have Edit's text commands (undo, cut, copy, paste, find, spelling and the like). The View menu now starts with <b>All Photos ⌘1</b>, <b>Months ⌘2</b> and <b>Years ⌘3</b>, followed by <b>Newest on Top</b> and <b>Oldest on Top</b>. Each is ticked when it's current. The commands are greyed out wherever the same rows in the bar button's menu are, for example Years for an album from a single year, and while the viewer, a sheet or the welcome covers the grid. Holding ⌘ on a keyboard shows the shortcuts.</p>
+  <figure class="narrow" style="margin-top:16px"><img src="shots/q-menubar.jpg" alt="iPad menu bar before the change, showing Amber, File, Edit, Format, View, Window and Help"><figcaption><b>Before</b> · the default menu bar. I couldn't open menus in the simulator, so there's no after screenshot</figcaption></figure>
+  <div class="why">
+    <p><b>How it works.</b> The app delegate describes the menu bar in <code>buildMenu(with:)</code>. A menu command doesn't call the library directly. It travels up the <i>responder chain</i>, the chain of on-screen objects UIKit asks in turn whether they handle an action, until it reaches the library screen. The library screen makes itself the start of that chain when it appears. It also decides whether each command is available (<code>canPerformAction</code>) and ticked (<code>validate</code>). The menu bar uses title case ("All Photos"), as Mac and iPad menu bars do, while the in-app menu keeps its sentence case.</p>
+  </div>
+  <p class="files">Amber/App/AppDelegate.swift, Amber/Browsing/LibraryViewController.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">C · done</span>
+  <h3>Keyboard keys in the viewer, and pointer highlights</h3>
+  <p>In the photo viewer, <b>← and →</b> move to the previous and next photo, and <b>Escape</b> closes it. In right-to-left languages, where photos run the other way, the arrows swap. With a trackpad or mouse, photo tiles and Months/Years cards highlight under the pointer. On a card, only the picture highlights, not the title below it.</p>
+  <div class="why">
+    <p>The arrow keys are marked as taking priority over the system, because otherwise iPadOS can use them to move keyboard focus around the screen. Checked: ← and → move between photos. The simulator can't send Escape or move a pointer, so those two are untested.</p>
+  </div>
+  <p class="files">Amber/Viewer/PhotoViewerController.swift, Amber/Browsing/LibraryCells.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Welcome · done</span>
+  <h3>Welcome text centred again, everywhere</h3>
+  <p>The title and description are centred under the gem again, on iPhone, iPhone Duo and iPad. The description goes back to its original 300-point maximum width. This undoes only the left alignment from the Duo round. The column that keeps the page clear of the Duo's status bar stays.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="shots/b-portrait-welcome.jpg" alt="Before: welcome text aligned to the left"><figcaption><b>Before</b> · aligned left</figcaption></figure>
+      <figure><img src="shots/a-portrait-welcome.jpg" alt="After: welcome text centred"><figcaption><b>After</b> · centred</figcaption></figure>
+    </div>
+  </div>
+  <p class="files">Amber/App/Onboarding.swift</p>
+</div>
+
+<div class="item fixed">
+  <span class="tag">Unlock sheet · done</span>
+  <h3>The gem starts clear of the blur under Close</h3>
+  <p>The strip across the top of the unlock sheet holds the Close button and blurs anything that scrolls under it. The gem started 40 points from the top, inside that 68-point strip, so its top sat in the blur. It now starts at the bottom of the strip. The space is worked out from the strip's own measurements, so the two stay in step if Close ever moves. This applies on every device, because the sheet is the same everywhere.</p>
+  <div class="pairs">
+    <div class="pair narrow">
+      <figure><img src="shots/b-landscape-unlock.jpg" alt="Before: the gem level with the Close button, inside the blurred strip"><figcaption><b>Before</b> · gem level with Close, under the blur</figcaption></figure>
+      <figure><img src="shots/a-portrait-unlock.jpg" alt="After: the gem below the Close button, clear of the strip"><figcaption><b>After</b> · gem below the strip</figcaption></figure>
+    </div>
+  </div>
+  <p class="files">Amber/Store/UnlockSheet.swift</p>
+</div>
+
+<div class="item info">
+  <span class="tag">D · kept</span>
+  <h3>One window</h3>
+  <p>No change: Amber stays one window at a time (<code>UIApplicationSupportsMultipleScenes</code> off).</p>
+</div>
+
+<h2>Please try on a real iPad</h2>
+
+<div class="item info">
+  <span class="tag">Untested</span>
+  <h3>Menu bar shortcuts, Escape and pointer highlights</h3>
+  <p>The simulator can't open the menu bar, send ⌘ shortcuts or Escape, or move a pointer. With a Magic Keyboard, please check ⌘1, ⌘2 and ⌘3, the View menu's ticks, Escape in the viewer, and the highlights when hovering over photos.</p>
+</div>
+
+<div class="item info">
+  <span class="tag">Untested</span>
+  <h3>Swiping in from the left edge to zoom out</h3>
+  <p>The simulator's injected touches didn't trigger the left-edge swipe at all, even with Amber full screen, so I can't say how it behaves in a window. The swipe uses a <i>screen</i>-edge gesture, so it may only work when the window's left side is at the left edge of the screen. Pinching and the menu still work at any window size. If it doesn't work in a floating window on a real iPad, it can be switched to a pan that starts near the window's edge.</p>
+</div>
+
+<h2>Checked and fine</h2>
+<p>These needed no changes. The welcome screenshots below are from round one, before the text was centred again. Portrait and landscape on the iPad Pro 11-inch, plus windows from full screen down to the smallest size.</p>
+<div class="grid">
+  <figure><img src="shots/b-portrait-welcome.jpg" alt="Welcome screen, portrait"><figcaption>Welcome, portrait: text column keeps to a readable width</figcaption></figure>
+  <figure><img src="shots/ok-min-welcome.jpg" alt="Welcome screen in the smallest window"><figcaption>Welcome, smallest window</figcaption></figure>
+  <figure><img src="shots/ok-short-welcome.jpg" alt="Welcome screen in a short wide window"><figcaption>Welcome, short wide window</figcaption></figure>
+  <figure><img src="shots/b-portrait-access.jpg" alt="Photo access screen, portrait"><figcaption>Photo access, portrait</figcaption></figure>
+  <figure><img src="shots/ok-min-access.jpg" alt="Photo access screen in the smallest window"><figcaption>Photo access, smallest window</figcaption></figure>
+  <figure><img src="shots/b-portrait-library.jpg" alt="All photos, portrait"><figcaption>All photos, portrait</figcaption></figure>
+  <figure><img src="shots/b-portrait-months.jpg" alt="Months, portrait"><figcaption>Months, portrait</figcaption></figure>
+  <figure><img src="shots/b-portrait-years.jpg" alt="Years, portrait"><figcaption>Years, portrait</figcaption></figure>
+  <figure><img src="shots/ok-narrow-years.jpg" alt="Years in a narrow window"><figcaption>Years, narrow window: one column, as on iPhone</figcaption></figure>
+  <figure><img src="shots/b-portrait-viewer.jpg" alt="Photo viewer, portrait"><figcaption>Viewer, portrait</figcaption></figure>
+  <figure><img src="shots/b-landscape-viewer.jpg" alt="Photo viewer, landscape"><figcaption>Viewer, landscape</figcaption></figure>
+  <figure><img src="shots/ok-narrow-viewer.jpg" alt="Photo viewer in a narrow window, Back clear of the window controls"><figcaption>Viewer, narrow window: Back sits clear of the window controls</figcaption></figure>
+  <figure><img src="shots/ok-resized-viewer.jpg" alt="Photo viewer after resizing the window"><figcaption>Viewer: the photo refits when the window is resized</figcaption></figure>
+  <figure><img src="shots/b-landscape-unlock.jpg" alt="Unlock sheet, landscape"><figcaption>Unlock sheet, landscape: a floating card</figcaption></figure>
+  <figure><img src="shots/ok-narrow-unlock.jpg" alt="Unlock sheet in a narrow window"><figcaption>Unlock sheet, narrow window</figcaption></figure>
+</div>
+
+<h2>Not covered</h2>
+<p>The iPad mini and the 13-inch iPad. Narrow and wide windows on the 11-inch cover their widths, but I didn't run them. Also not covered: a video's sound button and Split View with another app next to Amber. The unit tests pass; the UI tests run before commit.</p>
+
+</main>
+</body>
+</html>

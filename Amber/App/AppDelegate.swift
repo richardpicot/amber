@@ -11,6 +11,28 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    /// The menu bar on iPad. Amber has no text to edit or format, so the Format menu and Edit's text commands go.
+    /// The View menu starts with the library's levels, with ⌘1, ⌘2 and ⌘3, and its sort order. Those commands
+    /// travel up the responder chain to `LibraryViewController`, which carries them out.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+        let unused: [UIMenu.Identifier] = [.format, .undoRedo, .standardEdit, .find, .spelling, .substitutions, .transformations, .speech]
+        unused.forEach(builder.remove(menu:))
+
+        // Most detailed first, as in the bar button's menu. The menu bar uses title case, as on the Mac.
+        let levels = Timescale.allCases.reversed().enumerated().map { index, level in
+            UIKeyCommand(title: level.title.localizedCapitalized, image: UIImage(systemName: level.symbol),
+                         action: #selector(LibraryViewController.showTimescale(_:)), input: "\(index + 1)",
+                         modifierFlags: .command, propertyList: level.rawValue)
+        }
+        let sort = [(title: "Newest on Top", oldest: false), (title: "Oldest on Top", oldest: true)].map { option in
+            UICommand(title: option.title, action: #selector(LibraryViewController.sortOldestFirst(_:)), propertyList: option.oldest)
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: sort), atStartOfMenu: .view)
+        builder.insertChild(UIMenu(options: .displayInline, children: levels), atStartOfMenu: .view)
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: "Amber", sessionRole: session.role)
