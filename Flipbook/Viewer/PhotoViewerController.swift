@@ -653,9 +653,15 @@ final class DownloadProgressView: UIView {
         fill.path = ring
     }
 
+    /// How long a download has to run before the ring appears, so a photo that arrives quickly never flashes it.
+    private static let appearDelay: TimeInterval = 0.4
+    private var pendingAppear: DispatchWorkItem?
+
     /// Shows a download's progress from 0 to 1, or fades out with `nil`.
     func show(_ progress: Double?) {
         guard let progress else {
+            pendingAppear?.cancel()
+            pendingAppear = nil
             accessibilityElementsHidden = true
             UIView.animate(withDuration: 0.25, animations: { self.alpha = 0 }) { _ in
                 guard self.alpha == 0 else { return }
@@ -666,11 +672,22 @@ final class DownloadProgressView: UIView {
             }
             return
         }
-        accessibilityElementsHidden = false
         // A sliver from the start, so a download that has only just begun still reads as a ring.
         fill.strokeEnd = max(0.04, min(progress, 1))
         accessibilityValue = progress.formatted(.percent.precision(.fractionLength(0)))
-        if alpha < 1 { UIView.animate(withDuration: 0.2) { self.alpha = 1 } }
+        // Already showing, or fading in: the new progress is enough.
+        guard alpha == 0 else { return }
+        // PhotoKit reports progress for media already on the device too: 0 while it prepares a video, 1 for a
+        // photo it already has. Only a download that's actually moving brings the ring in.
+        guard progress > 0, progress < 1, pendingAppear == nil else { return }
+        let appear = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingAppear = nil
+            self.accessibilityElementsHidden = false
+            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+        }
+        pendingAppear = appear
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.appearDelay, execute: appear)
     }
 }
 
