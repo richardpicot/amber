@@ -358,10 +358,16 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 mediaLog.debug("live photo video \(outcome, privacy: .public) after \(Self.ms(since: started)) ms, download=\(allowingDownload)")
                 DispatchQueue.main.async { completion(url) }
             }
-            guard let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .pairedVideo }) else { finish(nil, "missing"); return }
+            // An edited Live Photo (rotated or cropped in Photos, say) keeps its current motion in the full-size
+            // paired video; the plain paired video is the original, so it would play unedited over the edited still.
+            let resources = PHAssetResource.assetResources(for: asset)
+            guard let resource = resources.first(where: { $0.type == .fullSizePairedVideo }) ?? resources.first(where: { $0.type == .pairedVideo })
+            else { finish(nil, "missing"); return }
             let folder = Self.livePhotoVideoFolder
-            // Identifiers contain "/", so turn them into a safe file name.
-            let file = folder.appendingPathComponent(photo.id.replacingOccurrences(of: "/", with: "_")).appendingPathExtension("mov")
+            // Identifiers contain "/", so turn them into a safe file name. The modification date is part of the
+            // name, so a photo edited since its video was saved gets a fresh copy rather than the old one.
+            let edited = Int(asset.modificationDate?.timeIntervalSince1970 ?? 0)
+            let file = folder.appendingPathComponent("\(photo.id.replacingOccurrences(of: "/", with: "_"))-\(edited)").appendingPathExtension("mov")
             if FileManager.default.fileExists(atPath: file.path) { finish(file, "reused"); return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // Write to a unique name, then move into place, so a half-written file is never played.
