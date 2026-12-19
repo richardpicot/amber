@@ -9,7 +9,7 @@ import UIKit
 /// The placeholders sit behind the grid and the overlay in front of it, so the photos can appear between them.
 enum PhotoAccessGate {
     static let title = "Amber needs access to your photo library"
-    static let subtitle = "…so you can view your photos"
+    static let subtitle = "so you can view your photos"
     static let declinedTitle = "Photo access is off"
     static let declinedSubtitle = "Turn it on in Settings so you can view your photos"
 }
@@ -20,10 +20,10 @@ final class PlaceholderGridView: UIView {
     private var tiles: [UIView] = []
     /// A repeating mix of tile shapes, like a library of landscape and portrait photos.
     private static let ratios: [CGFloat] = [1.33, 0.75, 1, 1.5, 0.8, 1.2, 0.7, 1.4, 1.1, 0.9]
-    /// Barely there, so the photo stack and text in front stay the focus: about half the strength of
+    /// Faint, so the photo stack and text in front stay the focus: a little under half the strength of
     /// `quaternarySystemFill`, the faintest system fill.
     private static let fill = UIColor { traits in
-        UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: traits.userInterfaceStyle == .dark ? 0.1 : 0.045)
+        UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: traits.userInterfaceStyle == .dark ? 0.085 : 0.038)
     }
     /// The same rounding and spacing as photo tiles.
     private static let radius: CGFloat = 6, spacing: CGFloat = 8
@@ -56,17 +56,9 @@ final class PlaceholderGridView: UIView {
     }
 }
 
-/// The overlay in front of the placeholders, which it shows lightly blurred: a stack of two photos, the reason for asking, and a button that
+/// The overlay in front of the placeholders, which show through it: a stack of two photos, the reason for asking, and a button that
 /// shows iOS's prompt. Nothing is asked until the button is tapped.
 final class PhotoAccessOverlay: UIView {
-    /// A lightly blurred picture of the placeholders, with a pale wash over it. Even the thinnest system material
-    /// blurs the faint tiles away, and UIKit has no lighter live blur, so the backdrop is a still image blurred
-    /// once. Nothing behind it moves while it shows, so it doesn't need to be live.
-    private let backdrop = UIImageView()
-    private let wash = UIView()
-    private weak var behind: UIView?
-    private static let blurRadius: CGFloat = 4
-    private static let context = CIContext()
     private let photos = PhotoStackView()
     private let stack = UIStackView()
     private var button: UIButton!
@@ -79,21 +71,8 @@ final class PhotoAccessOverlay: UIView {
     /// The photos, title, subtitle and button: hidden until `reveal(after:)`, as the welcome clears.
     private var parts: [UIView] { stack.arrangedSubviews }
 
-    /// - Parameter behind: the view the overlay covers, whose picture it blurs.
-    init(behind: UIView, onContinue: @escaping () -> Void) {
-        self.behind = behind
+    init(onContinue: @escaping () -> Void) {
         super.init(frame: .zero)
-        addSubview(backdrop)
-        backdrop.pin(to: self)
-        wash.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.3)
-        addSubview(wash)
-        wash.pin(to: self)
-        // The tiles' colours change with the appearance, so the picture of them is taken again.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.backdrop.image = nil
-            self.setNeedsLayout()
-        }
-
         title = label(PhotoAccessGate.title, font: Typeface.rounded(22, weight: .bold, scalingLike: .title2), color: .label)
         title.textAlignment = .center
         title.accessibilityTraits = .header
@@ -140,29 +119,6 @@ final class PhotoAccessOverlay: UIView {
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard let behind, bounds.width > 0, backdrop.image?.size != bounds.size else { return }
-        behind.layoutIfNeeded()
-        backdrop.image = Self.blurred(behind)
-    }
-
-    /// A picture of the view, with a light Gaussian blur.
-    private static func blurred(_ view: UIView) -> UIImage? {
-        // Drawn on the screen's background, so the picture is opaque and hides the sharp tiles under it.
-        let background = UIColor.systemBackground.resolvedColor(with: view.traitCollection)
-        let picture = UIGraphicsImageRenderer(bounds: view.bounds).image { context in
-            background.setFill()
-            context.fill(view.bounds)
-            view.layer.render(in: context.cgContext)
-        }
-        guard let input = CIImage(image: picture) else { return nil }
-        // Edges are extended before blurring, so the blur doesn't darken or fade the picture's border.
-        let output = input.clampedToExtent().applyingGaussianBlur(sigma: blurRadius * picture.scale).cropped(to: input.extent)
-        guard let image = context.createCGImage(output, from: input.extent) else { return nil }
-        return UIImage(cgImage: image, scale: picture.scale, orientation: .up)
-    }
 
     /// Swaps the words, the button and the photos' look between asking and access being off, cross-fading in place.
     private func updateContent(animated: Bool) {

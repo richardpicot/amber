@@ -245,7 +245,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             let grid = PlaceholderGridView()
             view.insertSubview(grid, belowSubview: collection)
             grid.pin(to: view)
-            let overlay = PhotoAccessOverlay(behind: grid) { [weak self] in self?.library.requestAccess() }
+            // The placeholders show through a clear grid, now and until the photos are in.
+            collection.backgroundColor = .clear
+            let overlay = PhotoAccessOverlay { [weak self] in self?.library.requestAccess() }
             overlay.isDeclined = declined
             view.addSubview(overlay)
             overlay.pin(to: view)
@@ -261,9 +263,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             overlay.alpha = 0
         } completion: { _ in overlay.removeFromSuperview() }
         if library.canBrowse {
-            // The placeholders show through a clear grid until the photos are in.
             revealPhotosOnArrival = true
-            collection.backgroundColor = .clear
         } else {
             removePlaceholders(after: 0)
         }
