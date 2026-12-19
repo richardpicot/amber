@@ -957,19 +957,22 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Either way, the new level lands just below the bar, as it does when it opens. Zooming in, `anchor` is
     /// the first photo of the card being entered (a tapped card, or the one under a pinch), so the level starts
     /// at that year's first month or that month's first photo. Zooming out, it's the photo at the top of the
-    /// screen, so the card it belongs to sits at the top: back where you were. Reduce Motion swaps levels
-    /// without the zoom.
+    /// screen, so the card it belongs to sits at the top: back where you were. Without Full Library, zooming in
+    /// to All photos opens it at the start instead, on the latest photo. Reduce Motion swaps levels without the zoom.
     private func zoom(to level: Timescale, anchor: String?) {
         guard level != scale else { return }
         let zoomingIn = level.rawValue > scale.rawValue
         let anchor = zoomingIn ? anchor : visibleAnchor() ?? anchor
+        // Locked, All photos holds only the newest photos, so it opens at its start, on the latest photo (the top
+        // with newest on top, the bottom with oldest on top), whichever card it's entered from.
+        let landing = zoomingIn && level == .all && isLocked ? nil : anchor
         if zoomingIn { returnOffsets[scale] = collection.contentOffset }
         let returnOffset = zoomingIn ? nil : returnOffsets.removeValue(forKey: level)
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !isZooming,
               let snapshot = collection.snapshotView(afterScreenUpdates: false) else {
             scale = level
-            rebuild(anchor: anchor)
-            land(on: anchor, returningTo: returnOffset)
+            rebuild(anchor: landing)
+            land(on: landing, returningTo: returnOffset)
             return
         }
         let screen = visibleArea()
@@ -978,8 +981,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         snapshot.frame = collection.frame
         view.insertSubview(snapshot, aboveSubview: collection)
         scale = level
-        rebuild(anchor: anchor)
-        land(on: anchor, returningTo: returnOffset)
+        rebuild(anchor: landing)
+        land(on: landing, returningTo: returnOffset)
         let cardAfter = zoomingIn ? nil : anchor.flatMap(cardFrame(for:))
 
         // Without a card to follow, zoom about the middle of the screen.
