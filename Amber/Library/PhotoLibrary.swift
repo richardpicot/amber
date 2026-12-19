@@ -7,9 +7,9 @@ import UIKit
 /// Media request timings and outcomes, for diagnosing slow or missing photos and videos on a real
 /// library. Debug level, so it costs almost nothing unless someone is watching the console.
 /// Photo identifiers are deliberately never logged.
-private let mediaLog = Logger(subsystem: "com.flipbook.app", category: "media")
+private let mediaLog = Logger(subsystem: "com.richardpicot.amber", category: "media")
 
-/// Whether Flipbook may download from iCloud things the person hasn't opened: grid previews of videos and
+/// Whether Amber may download from iCloud things the person hasn't opened: grid previews of videos and
 /// Live Photos, and the photos either side in the viewer. Only on Wi-Fi or wired connections, not on mobile
 /// data, a personal hotspot or in Low Data Mode. Whatever someone opens always downloads.
 enum AutomaticDownloads {
@@ -25,13 +25,13 @@ enum AutomaticDownloads {
             let allowed = path.status == .satisfied && !path.isExpensive && !path.isConstrained
             isAllowed.withLock { $0 = allowed }
         }
-        monitor.start(queue: DispatchQueue(label: "app.flipbook.network", qos: .utility))
+        monitor.start(queue: DispatchQueue(label: "com.richardpicot.amber.network", qos: .utility))
     }()
 }
 
 /// The only PhotoKit boundary. Intentionally exposes no mutation, export, or sharing operations.
 final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
-    static let didChange = Notification.Name("FlipbookLibraryChanged")
+    static let didChange = Notification.Name("AmberLibraryChanged")
     private(set) var authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     /// The photos being browsed: the selected album's, or the whole library's when no album is selected.
     private(set) var photos: [Photo] = []
@@ -61,9 +61,9 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private var firstLoadIsProgressive = true
     private let manager = PHCachingImageManager()
     private var assets: [String: PHAsset] = [:]
-    private let fetchQueue = DispatchQueue(label: "app.flipbook.photos", qos: .userInitiated)
+    private let fetchQueue = DispatchQueue(label: "com.richardpicot.amber.photos", qos: .userInitiated)
     /// Live Photo video lookups and file copies, kept off the main thread.
-    private let mediaQueue = DispatchQueue(label: "app.flipbook.media", qos: .userInitiated)
+    private let mediaQueue = DispatchQueue(label: "com.richardpicot.amber.media", qos: .userInitiated)
     private var generation = 0
     /// A library change that arrived while a load was running; one more load runs when it finishes.
     private var reloadPending = false
@@ -275,7 +275,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     /// Read-only album fetch. Albums without a visible photo are left out, which also covers
-    /// albums whose photos aren't shared with Flipbook under limited access, and, while screenshots
+    /// albums whose photos aren't shared with Amber under limited access, and, while screenshots
     /// are excluded, albums of nothing but screenshots.
     private static func fetchAlbums(excludingScreenCaptures excluding: Bool) -> [PhotoAlbum] {
         // One item is enough to know an album isn't empty. When excluding screenshots, look until the
@@ -345,7 +345,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     /// The few seconds of video inside a Live Photo, to loop silently like a video preview. PhotoKit only
-    /// hands this over as a file, so it's copied into a private temporary folder that Flipbook clears on
+    /// hands this over as a file, so it's copied into a private temporary folder that Amber clears on
     /// launch and when photo access is revoked. Downloads from iCloud only when `allowingDownload`.
     func livePhotoVideo(for photo: Photo, allowingDownload: Bool, progress: ((Double) -> Void)? = nil,
                         completion: @escaping (URL?) -> Void) {

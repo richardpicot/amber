@@ -11,7 +11,7 @@ def obj(name, text):
     return uid(name)
 def array(items): return '(' + ', '.join(items) + (',' if items else '') + ')'
 
-targets = [('Flipbook', 'com.apple.product-type.application', 'app'), ('FlipbookTests', 'com.apple.product-type.bundle.unit-test', 'xctest'), ('FlipbookUITests', 'com.apple.product-type.bundle.ui-testing', 'xctest')]
+targets = [('Amber', 'com.apple.product-type.application', 'app'), ('AmberTests', 'com.apple.product-type.bundle.unit-test', 'xctest'), ('AmberUITests', 'com.apple.product-type.bundle.ui-testing', 'xctest')]
 groups, products = [], []
 for name, product_type, ext in targets:
     files, sources, resources = [], [], []
@@ -29,18 +29,18 @@ for name, product_type, ext in targets:
         phases.append(obj(name+phase, f'isa = PBX{phase}BuildPhase; buildActionMask = 2147483647; files = {array(refs)}; runOnlyForDeploymentPostprocessing = 0;'))
     configs = []
     for config in ['Debug', 'Release']:
-        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': f'com.flipbook.{"app" if name == "Flipbook" else name.lower()}', 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
-        if name == 'Flipbook':
-            settings.update({'INFOPLIST_FILE':'Flipbook/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Amber', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
-        elif name == 'FlipbookTests':
-            settings.update({'TEST_HOST':'"$(BUILT_PRODUCTS_DIR)/Flipbook.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Flipbook"', 'BUNDLE_LOADER':'"$(TEST_HOST)"'})
-        else: settings['TEST_TARGET_NAME'] = 'Flipbook'
+        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': {"Amber": "com.richardpicot.amber", "AmberTests": "com.richardpicot.amber.tests", "AmberUITests": "com.richardpicot.amber.uitests"}[name], 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
+        if name == 'Amber':
+            settings.update({'INFOPLIST_FILE':'Amber/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Amber', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
+        elif name == 'AmberTests':
+            settings.update({'TEST_HOST':'"$(BUILT_PRODUCTS_DIR)/Amber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Amber"', 'BUNDLE_LOADER':'"$(TEST_HOST)"'})
+        else: settings['TEST_TARGET_NAME'] = 'Amber'
         configs.append(obj(name+config, 'isa = XCBuildConfiguration; buildSettings = { ' + ' '.join(f'{k} = {v};' for k,v in settings.items()) + f' }}; name = {config};'))
     config_list = obj(name+'ConfigList', f'isa = XCConfigurationList; buildConfigurations = {array(configs)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
     deps = []
-    if name != 'Flipbook':
-        proxy = obj(name+'proxy', f'isa = PBXContainerItemProxy; containerPortal = {uid("project")}; proxyType = 1; remoteGlobalIDString = {uid("target:Flipbook")}; remoteInfo = Flipbook;')
-        deps.append(obj(name+'dependency', f'isa = PBXTargetDependency; target = {uid("target:Flipbook")}; targetProxy = {proxy};'))
+    if name != 'Amber':
+        proxy = obj(name+'proxy', f'isa = PBXContainerItemProxy; containerPortal = {uid("project")}; proxyType = 1; remoteGlobalIDString = {uid("target:Amber")}; remoteInfo = Amber;')
+        deps.append(obj(name+'dependency', f'isa = PBXTargetDependency; target = {uid("target:Amber")}; targetProxy = {proxy};'))
     obj('target:'+name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = {array(phases)}; buildRules = (); dependencies = {array(deps)}; name = {name}; productName = {name}; productReference = {uid("product:"+name)}; productType = "{product_type}";')
 products_group = obj('products', f'isa = PBXGroup; children = {array(products)}; name = Products; sourceTree = "<group>";')
 main_group = obj('main', f'isa = PBXGroup; children = {array(groups+[products_group])}; sourceTree = "<group>";')
@@ -52,14 +52,14 @@ for config in ['Debug','Release']:
     configs.append(obj('project'+config, 'isa = XCBuildConfiguration; buildSettings = { '+' '.join(f'{k} = {v};' for k,v in settings.items())+f' }}; name = {config};'))
 config_list = obj('projectConfigList', f'isa = XCConfigurationList; buildConfigurations = {array(configs)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
 obj('project', f'isa = PBXProject; attributes = {{ BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; }}; buildConfigurationList = {config_list}; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = {main_group}; productRefGroup = {products_group}; projectDirPath = ""; projectRoot = ""; targets = {array([uid("target:"+n) for n,_,_ in targets])};')
-(root/'Flipbook.xcodeproj/project.pbxproj').write_text('// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n'+'\n'.join(objects)+'\n\t};\n\trootObject = '+uid('project')+';\n}\n')
-def ref(name): return f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{uid("target:"+name)}" BuildableName="{name}.{ "app" if name == "Flipbook" else "xctest" }" BlueprintName="{name}" ReferencedContainer="container:Flipbook.xcodeproj"/>'
+(root/'Amber.xcodeproj/project.pbxproj').write_text('// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n'+'\n'.join(objects)+'\n\t};\n\trootObject = '+uid('project')+';\n}\n')
+def ref(name): return f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{uid("target:"+name)}" BuildableName="{name}.{ "app" if name == "Amber" else "xctest" }" BlueprintName="{name}" ReferencedContainer="container:Amber.xcodeproj"/>'
 scheme = f'''<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="1600" version="1.3">
-<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref('Flipbook')}</BuildActionEntry></BuildActionEntries></BuildAction>
-<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables><TestableReference skipped="NO">{ref('FlipbookTests')}</TestableReference><TestableReference skipped="NO">{ref('FlipbookUITests')}</TestableReference></Testables></TestAction>
-<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Flipbook')}</BuildableProductRunnable><StoreKitConfigurationFileReference identifier="../../FlipbookTests/Amber.storekit"/></LaunchAction>
-<ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Flipbook')}</BuildableProductRunnable></ProfileAction>
+<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref('Amber')}</BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables><TestableReference skipped="NO">{ref('AmberTests')}</TestableReference><TestableReference skipped="NO">{ref('AmberUITests')}</TestableReference></Testables></TestAction>
+<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Amber')}</BuildableProductRunnable><StoreKitConfigurationFileReference identifier="../../AmberTests/Amber.storekit"/></LaunchAction>
+<ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref('Amber')}</BuildableProductRunnable></ProfileAction>
 <AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
 </Scheme>'''
-(root/'Flipbook.xcodeproj/xcshareddata/xcschemes/Flipbook.xcscheme').write_text(scheme)
+(root/'Amber.xcodeproj/xcshareddata/xcschemes/Amber.xcscheme').write_text(scheme)

@@ -1,0 +1,553 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C90CA141A984117C1AFF53A /* Amber/Resources/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BA2649DF489B009797F8F50C /* Amber/Resources/PrivacyInfo.xcprivacy */; };
+		1AF76D75032CCDA8BA4FD773 /* Amber/Library/PhotoImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949E4673A38579E038B5E48C /* Amber/Library/PhotoImageView.swift */; };
+		1BFA90FAF6885E088A27048B /* Amber/Viewer/PhotoViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ADEA0CE1233376494127DE2 /* Amber/Viewer/PhotoViewerController.swift */; };
+		1EB7A10BFBBD52BE77D3CE52 /* AmberTests/PhotoOrganizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A7C0596131F30705C93633 /* AmberTests/PhotoOrganizationTests.swift */; };
+		385630B7862C74E1143CD5A2 /* Amber/Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 09494025474C6EC9B4A7B5E4 /* Amber/Resources/Assets.xcassets */; };
+		B6B1F2BE1A9017B495DD05AE /* Amber/Resources/AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3C9E8506EE6BCB9C511573CC /* Amber/Resources/AppIcon.icon */; };
+		43DE9E008393651E1A47D382 /* Amber/Library/PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A785CA73B3634844B4273A /* Amber/Library/PhotoLibrary.swift */; };
+		49C7BF7ACB6480DCCA435C15 /* Amber/App/AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B90736286F9C7785A0FE3ED /* Amber/App/AppDelegate.swift */; };
+		8825359FDF1809F1C9D93F90 /* Amber/Browsing/LibraryCells.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8199B47FCB8E547CE013FB2F /* Amber/Browsing/LibraryCells.swift */; };
+		47F4BFB46C554CCA870E16E5 /* Amber/Browsing/AmbientGlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C855B84F69C4455910D7E98 /* Amber/Browsing/AmbientGlow.swift */; };
+		8EB4566AB62B37F9CB2365BD /* Amber/App/PermissionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */; };
+		C610782AB4834DC7B8BDA297 /* Amber/App/PhotoFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */; };
+		0B47A4533F4947FFAE448F5C /* Amber/App/Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */; };
+		FCF64668D36F407D85EC5315 /* Amber/App/PhotoAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */; };
+		B8375D70269DF4CE9C7FE92D /* Amber/Library/PhotoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AC7872C89055B4ACBE6E5 /* Amber/Library/PhotoModels.swift */; };
+		C0C441A49C17C177100041BA /* Amber/Browsing/LibraryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7E27D47E5EAE4349960B5D /* Amber/Browsing/LibraryViewController.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* Amber/Browsing/MasonryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* Amber/Browsing/MasonryLayout.swift */; };
+		BE470A1B2C3D4E5F60718291 /* Amber/Browsing/BentoLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE470A1B2C3D4E5F60718292 /* Amber/Browsing/BentoLayout.swift */; };
+		C3D4E5F60718293A4B5C6D7E /* Amber/Browsing/MotionPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60718293A4B5C6D7E8F /* Amber/Browsing/MotionPreviewView.swift */; };
+		F954F867ECCB67DC6AD507DB /* AmberUITests/BrowsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD35056E320F9B94F96A4F7 /* AmberUITests/BrowsingTests.swift */; };
+		FE74DECD746C5F87F424F466 /* Amber/Support/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC2DEFB6E8AAE1DF5255B5 /* Amber/Support/Theme.swift */; };
+		D54E34E21577482CBAB02D20 /* Amber/Support/ShadowStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C8121B3B8349D893AF5767 /* Amber/Support/ShadowStyle.swift */; };
+		1513B7FA85A3BF1765A1733E /* Amber/Store/Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */; };
+		77822C540BF09FDD919F2EF8 /* Amber/Store/FreeTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */; };
+		88773251E13F21912A5EFBB3 /* Amber/Store/UnlockControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */; };
+		632E5EA1859404C03CB27569 /* Amber/Store/UnlockSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */; };
+		DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */; };
+		B5D44C079CA80B292727C8B4 /* AmberTests/StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD8D6D2678B149D3109CD138 /* AmberTests/StoreTests.swift */; };
+		7350B0D2F011FBFE80137DCB /* AmberTests/Amber.storekit in Resources */ = {isa = PBXBuildFile; fileRef = EAB8029DCD92A7E6BDA11935 /* AmberTests/Amber.storekit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		73FC9E8CF778F7048EEC1490 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3F09BADB0BD0235A01274FC1;
+			remoteInfo = Amber;
+		};
+		BD578F7FDD0F4A8FD73B4A5E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3F09BADB0BD0235A01274FC1;
+			remoteInfo = Amber;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		03A3E1B6A11428C9F76971AC /* AmberUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AmberUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		09494025474C6EC9B4A7B5E4 /* Amber/Resources/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Amber/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		3C9E8506EE6BCB9C511573CC /* Amber/Resources/AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Amber/Resources/AppIcon.icon; sourceTree = SOURCE_ROOT; };
+		12A785CA73B3634844B4273A /* Amber/Library/PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Library/PhotoLibrary.swift; sourceTree = SOURCE_ROOT; };
+		1BFC2DEFB6E8AAE1DF5255B5 /* Amber/Support/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Support/Theme.swift; sourceTree = SOURCE_ROOT; };
+		02C8121B3B8349D893AF5767 /* Amber/Support/ShadowStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Support/ShadowStyle.swift; sourceTree = SOURCE_ROOT; };
+		27A7C0596131F30705C93633 /* AmberTests/PhotoOrganizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberTests/PhotoOrganizationTests.swift; sourceTree = SOURCE_ROOT; };
+		2FD35056E320F9B94F96A4F7 /* AmberUITests/BrowsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberUITests/BrowsingTests.swift; sourceTree = SOURCE_ROOT; };
+		3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PermissionViewController.swift; sourceTree = SOURCE_ROOT; };
+		3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PhotoFanView.swift; sourceTree = SOURCE_ROOT; };
+		CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/Onboarding.swift; sourceTree = SOURCE_ROOT; };
+		71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PhotoAccessGate.swift; sourceTree = SOURCE_ROOT; };
+		463AC7872C89055B4ACBE6E5 /* Amber/Library/PhotoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Library/PhotoModels.swift; sourceTree = SOURCE_ROOT; };
+		5B90736286F9C7785A0FE3ED /* Amber/App/AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/AppDelegate.swift; sourceTree = SOURCE_ROOT; };
+		8199B47FCB8E547CE013FB2F /* Amber/Browsing/LibraryCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/LibraryCells.swift; sourceTree = SOURCE_ROOT; };
+		6C855B84F69C4455910D7E98 /* Amber/Browsing/AmbientGlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/AmbientGlow.swift; sourceTree = SOURCE_ROOT; };
+		8ADEA0CE1233376494127DE2 /* Amber/Viewer/PhotoViewerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Viewer/PhotoViewerController.swift; sourceTree = SOURCE_ROOT; };
+		949E4673A38579E038B5E48C /* Amber/Library/PhotoImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Library/PhotoImageView.swift; sourceTree = SOURCE_ROOT; };
+		BA2649DF489B009797F8F50C /* Amber/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Amber/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
+		DE316AD5EE222DD97996CDAF /* AmberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AmberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8BF047600B45B8863B74FD4 /* Amber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Amber.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE7E27D47E5EAE4349960B5D /* Amber/Browsing/LibraryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/LibraryViewController.swift; sourceTree = SOURCE_ROOT; };
+		B2C3D4E5F60718293A4B5C6D /* Amber/Browsing/MasonryLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/MasonryLayout.swift; sourceTree = SOURCE_ROOT; };
+		BE470A1B2C3D4E5F60718292 /* Amber/Browsing/BentoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/BentoLayout.swift; sourceTree = SOURCE_ROOT; };
+		D4E5F60718293A4B5C6D7E8F /* Amber/Browsing/MotionPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/MotionPreviewView.swift; sourceTree = SOURCE_ROOT; };
+		F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/Store.swift; sourceTree = SOURCE_ROOT; };
+		D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/FreeTier.swift; sourceTree = SOURCE_ROOT; };
+		73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/UnlockControls.swift; sourceTree = SOURCE_ROOT; };
+		6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/UnlockSheet.swift; sourceTree = SOURCE_ROOT; };
+		78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/MorePhotosHint.swift; sourceTree = SOURCE_ROOT; };
+		FD8D6D2678B149D3109CD138 /* AmberTests/StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberTests/StoreTests.swift; sourceTree = SOURCE_ROOT; };
+		EAB8029DCD92A7E6BDA11935 /* AmberTests/Amber.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = AmberTests/Amber.storekit; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		721E68F852EF32E86F221E19 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E3E5F4C43B3F379DCFFDAB2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5B8CFA7B3254DFAAF900F35 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9F280C616F13E0F8D6F24F9F /* Amber */ = {
+			isa = PBXGroup;
+			children = (
+				78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */,
+				6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */,
+				73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */,
+				D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */,
+				F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */,
+				5B90736286F9C7785A0FE3ED /* Amber/App/AppDelegate.swift */,
+				3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */,
+				3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */,
+				CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */,
+				71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */,
+				8199B47FCB8E547CE013FB2F /* Amber/Browsing/LibraryCells.swift */,
+				6C855B84F69C4455910D7E98 /* Amber/Browsing/AmbientGlow.swift */,
+				FE7E27D47E5EAE4349960B5D /* Amber/Browsing/LibraryViewController.swift */,
+				B2C3D4E5F60718293A4B5C6D /* Amber/Browsing/MasonryLayout.swift */,
+				BE470A1B2C3D4E5F60718292 /* Amber/Browsing/BentoLayout.swift */,
+				D4E5F60718293A4B5C6D7E8F /* Amber/Browsing/MotionPreviewView.swift */,
+				949E4673A38579E038B5E48C /* Amber/Library/PhotoImageView.swift */,
+				12A785CA73B3634844B4273A /* Amber/Library/PhotoLibrary.swift */,
+				463AC7872C89055B4ACBE6E5 /* Amber/Library/PhotoModels.swift */,
+				09494025474C6EC9B4A7B5E4 /* Amber/Resources/Assets.xcassets */,
+				3C9E8506EE6BCB9C511573CC /* Amber/Resources/AppIcon.icon */,
+				BA2649DF489B009797F8F50C /* Amber/Resources/PrivacyInfo.xcprivacy */,
+				1BFC2DEFB6E8AAE1DF5255B5 /* Amber/Support/Theme.swift */,
+				02C8121B3B8349D893AF5767 /* Amber/Support/ShadowStyle.swift */,
+				8ADEA0CE1233376494127DE2 /* Amber/Viewer/PhotoViewerController.swift */,
+			);
+			name = Amber;
+			sourceTree = "<group>";
+		};
+		A9FAB7006A3FC36E955A0118 /* AmberTests */ = {
+			isa = PBXGroup;
+			children = (
+				EAB8029DCD92A7E6BDA11935 /* AmberTests/Amber.storekit */,
+				FD8D6D2678B149D3109CD138 /* AmberTests/StoreTests.swift */,
+				27A7C0596131F30705C93633 /* AmberTests/PhotoOrganizationTests.swift */,
+			);
+			name = AmberTests;
+			sourceTree = "<group>";
+		};
+		ADC6DE685F57B9CC5A6317B6 /* AmberUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2FD35056E320F9B94F96A4F7 /* AmberUITests/BrowsingTests.swift */,
+			);
+			name = AmberUITests;
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = (
+				9F280C616F13E0F8D6F24F9F /* Amber */,
+				A9FAB7006A3FC36E955A0118 /* AmberTests */,
+				ADC6DE685F57B9CC5A6317B6 /* AmberUITests */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F8BF047600B45B8863B74FD4 /* Amber.app */,
+				DE316AD5EE222DD97996CDAF /* AmberTests.xctest */,
+				03A3E1B6A11428C9F76971AC /* AmberUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3F09BADB0BD0235A01274FC1 /* Amber */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 340079BB34320BF57DAF8C05 /* Build configuration list for PBXNativeTarget "Amber" */;
+			buildPhases = (
+				EA5693CAE4FA9250FC785C12 /* Sources */,
+				A5B8CFA7B3254DFAAF900F35 /* Frameworks */,
+				8BC6A4F3A4506B639028CE4F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Amber;
+			productName = Amber;
+			productReference = F8BF047600B45B8863B74FD4 /* Amber.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C6111B78C92C8E3727762131 /* AmberTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A9DDD79A894E2CD0EFD6B0E /* Build configuration list for PBXNativeTarget "AmberTests" */;
+			buildPhases = (
+				A0F59951C4A9872BD4C49149 /* Sources */,
+				721E68F852EF32E86F221E19 /* Frameworks */,
+				EDC5F180E89E4AF77EB57858 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				18B9CA76017355A4BC54F2DA /* PBXTargetDependency */,
+			);
+			name = AmberTests;
+			productName = AmberTests;
+			productReference = DE316AD5EE222DD97996CDAF /* AmberTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DA38D2423C39EFB328216DE0 /* AmberUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E974DD06913A926201696513 /* Build configuration list for PBXNativeTarget "AmberUITests" */;
+			buildPhases = (
+				847E2B6F66C5DC45DAC07DD3 /* Sources */,
+				8E3E5F4C43B3F379DCFFDAB2 /* Frameworks */,
+				7F5595BF390D9D35F318243D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F5BD12D31E94598F8E066D4D /* PBXTargetDependency */,
+			);
+			name = AmberUITests;
+			productName = AmberUITests;
+			productReference = 03A3E1B6A11428C9F76971AC /* AmberUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Amber" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3F09BADB0BD0235A01274FC1 /* Amber */,
+				C6111B78C92C8E3727762131 /* AmberTests */,
+				DA38D2423C39EFB328216DE0 /* AmberUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7F5595BF390D9D35F318243D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8BC6A4F3A4506B639028CE4F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				385630B7862C74E1143CD5A2 /* Amber/Resources/Assets.xcassets in Resources */,
+				B6B1F2BE1A9017B495DD05AE /* Amber/Resources/AppIcon.icon in Resources */,
+				0C90CA141A984117C1AFF53A /* Amber/Resources/PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EDC5F180E89E4AF77EB57858 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7350B0D2F011FBFE80137DCB /* AmberTests/Amber.storekit in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		847E2B6F66C5DC45DAC07DD3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F954F867ECCB67DC6AD507DB /* AmberUITests/BrowsingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0F59951C4A9872BD4C49149 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B5D44C079CA80B292727C8B4 /* AmberTests/StoreTests.swift in Sources */,
+				1EB7A10BFBBD52BE77D3CE52 /* AmberTests/PhotoOrganizationTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA5693CAE4FA9250FC785C12 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */,
+				632E5EA1859404C03CB27569 /* Amber/Store/UnlockSheet.swift in Sources */,
+				88773251E13F21912A5EFBB3 /* Amber/Store/UnlockControls.swift in Sources */,
+				77822C540BF09FDD919F2EF8 /* Amber/Store/FreeTier.swift in Sources */,
+				1513B7FA85A3BF1765A1733E /* Amber/Store/Store.swift in Sources */,
+				49C7BF7ACB6480DCCA435C15 /* Amber/App/AppDelegate.swift in Sources */,
+				8EB4566AB62B37F9CB2365BD /* Amber/App/PermissionViewController.swift in Sources */,
+				C610782AB4834DC7B8BDA297 /* Amber/App/PhotoFanView.swift in Sources */,
+				0B47A4533F4947FFAE448F5C /* Amber/App/Onboarding.swift in Sources */,
+				FCF64668D36F407D85EC5315 /* Amber/App/PhotoAccessGate.swift in Sources */,
+				8825359FDF1809F1C9D93F90 /* Amber/Browsing/LibraryCells.swift in Sources */,
+				47F4BFB46C554CCA870E16E5 /* Amber/Browsing/AmbientGlow.swift in Sources */,
+				C0C441A49C17C177100041BA /* Amber/Browsing/LibraryViewController.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* Amber/Browsing/MasonryLayout.swift in Sources */,
+				BE470A1B2C3D4E5F60718291 /* Amber/Browsing/BentoLayout.swift in Sources */,
+				C3D4E5F60718293A4B5C6D7E /* Amber/Browsing/MotionPreviewView.swift in Sources */,
+				1AF76D75032CCDA8BA4FD773 /* Amber/Library/PhotoImageView.swift in Sources */,
+				43DE9E008393651E1A47D382 /* Amber/Library/PhotoLibrary.swift in Sources */,
+				B8375D70269DF4CE9C7FE92D /* Amber/Library/PhotoModels.swift in Sources */,
+				FE74DECD746C5F87F424F466 /* Amber/Support/Theme.swift in Sources */,
+				D54E34E21577482CBAB02D20 /* Amber/Support/ShadowStyle.swift in Sources */,
+				1BFA90FAF6885E088A27048B /* Amber/Viewer/PhotoViewerController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		18B9CA76017355A4BC54F2DA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3F09BADB0BD0235A01274FC1 /* Amber */;
+			targetProxy = BD578F7FDD0F4A8FD73B4A5E /* PBXContainerItemProxy */;
+		};
+		F5BD12D31E94598F8E066D4D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3F09BADB0BD0235A01274FC1 /* Amber */;
+			targetProxy = 73FC9E8CF778F7048EEC1490 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		13623457F5E289D0611511AF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Amber;
+			};
+			name = Release;
+		};
+		4B2D368BD572843728400D97 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 36P4XTQEHP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Amber/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Amber;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		59AE36932C57D9A0BEF388D9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Amber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Amber";
+			};
+			name = Release;
+		};
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = targeted;
+			};
+			name = Debug;
+		};
+		D18B7A1EB852366EAF80E13D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Amber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Amber";
+			};
+			name = Debug;
+		};
+		DCAAE1F07A04239A87597CF3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Amber;
+			};
+			name = Debug;
+		};
+		E1EE61E2AA04AF9DB61B93BE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 36P4XTQEHP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Amber/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Amber;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.richardpicot.amber;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2A9DDD79A894E2CD0EFD6B0E /* Build configuration list for PBXNativeTarget "AmberTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D18B7A1EB852366EAF80E13D /* Debug */,
+				59AE36932C57D9A0BEF388D9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		340079BB34320BF57DAF8C05 /* Build configuration list for PBXNativeTarget "Amber" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E1EE61E2AA04AF9DB61B93BE /* Debug */,
+				4B2D368BD572843728400D97 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Amber" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E974DD06913A926201696513 /* Build configuration list for PBXNativeTarget "AmberUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCAAE1F07A04239A87597CF3 /* Debug */,
+				13623457F5E289D0611511AF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

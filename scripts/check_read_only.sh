@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-sources=Flipbook
+sources=Amber
 pattern='performChanges|PHAssetChangeRequest|PHAssetCollectionChangeRequest|PHCollectionListChangeRequest|UIImageWriteToSavedPhotosAlbum|UISaveVideoAtPathToSavedPhotosAlbum|UIActivityViewController|registerForDragAndDrop|UIDragInteraction|PHPickerViewController'
 
 # An audit that scans nothing must not pass.

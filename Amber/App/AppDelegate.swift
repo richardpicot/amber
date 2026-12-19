@@ -13,7 +13,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let configuration = UISceneConfiguration(name: "Flipbook", sessionRole: session.role)
+        let configuration = UISceneConfiguration(name: "Amber", sessionRole: session.role)
         configuration.delegateClass = SceneDelegate.self
         return configuration
     }

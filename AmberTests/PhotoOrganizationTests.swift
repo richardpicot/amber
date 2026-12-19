@@ -1,6 +1,6 @@
 import Photos
 import XCTest
-@testable import Flipbook
+@testable import Amber
 
 final class PhotoOrganizationTests: XCTestCase {
     private var calendar: Calendar {

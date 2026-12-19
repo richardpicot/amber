@@ -1,6 +1,7 @@
+import StoreKit
 import StoreKitTest
 import XCTest
-@testable import Flipbook
+@testable import Amber
 
 /// Full Library against the local StoreKit configuration, `Amber.storekit`, with no App Store involved.
 @MainActor
@@ -26,6 +27,11 @@ final class StoreTests: XCTestCase {
     private func wait(for store: Store, unlocked: Bool, timeout: TimeInterval = 5) async {
         let deadline = Date().addingTimeInterval(timeout)
         while store.isUnlocked != unlocked && Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    private static func ownsFullLibrary() async -> Bool {
+        for await _ in Transaction.currentEntitlements(for: Store.fullVersionID) { return true }
+        return false
     }
 
     /// A store whose Restore reads the local test session rather than asking the real App Store, which would ask
@@ -74,6 +80,10 @@ final class StoreTests: XCTestCase {
     func testRestoreFindsAnEarlierPurchase() async throws {
         // Bought earlier, as if on another device; this install doesn't know yet.
         _ = try await session.buyProduct(identifier: Store.fullVersionID)
+        // The test session records the purchase straight away, but StoreKit's list of what's owned catches up a
+        // moment later. A real earlier purchase would already be there, so wait for it before restoring.
+        let deadline = Date().addingTimeInterval(5)
+        while await !Self.ownsFullLibrary() && Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
         let store = localStore()
         let restored = try await store.restore()
         XCTAssertTrue(restored)

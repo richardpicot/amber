@@ -39,7 +39,7 @@ enum VideoSound {
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
     }
 
-    private static let sessionQueue = DispatchQueue(label: "app.flipbook.audio", qos: .userInitiated)
+    private static let sessionQueue = DispatchQueue(label: "com.richardpicot.amber.audio", qos: .userInitiated)
 }
 
 /// Plays a video, or the motion inside a Live Photo, on a loop: over a grid thumbnail, or full screen in the viewer. It stays
