@@ -80,12 +80,30 @@ final class MasonryLayout: UICollectionViewLayout {
         }
     }
 
+    /// Whether the photos have changed since the tiles were last placed.
+    private var dataChanged = true
+    /// The width the tiles were last placed for.
+    private var placedWidth: CGFloat = -1
+
+    override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
+        super.invalidateLayout(with: context)
+        if context.invalidateDataSourceCounts { dataChanged = true }
+    }
+
+    /// Places every tile, but only when the photos or the width have changed. The collection view also asks
+    /// for a new layout whenever its insets change, which happens on every frame while the navigation bar
+    /// tucks away or comes back; placing every tile again each time made scrolling judder.
     override func prepare() {
         super.prepare()
-        guard let collectionView, collectionView.numberOfSections > 0 else { attributes = []; contentHeight = 0; return }
+        guard let collectionView, collectionView.numberOfSections > 0 else {
+            attributes = []; contentHeight = 0; dataChanged = true; return
+        }
+        let width = collectionView.bounds.width
+        guard dataChanged || width != placedWidth else { return }
+        dataChanged = false
+        placedWidth = width
         let count = collectionView.numberOfItems(inSection: 0)
         let paths = (0..<count).map { IndexPath(item: $0, section: 0) }
-        let width = collectionView.bounds.width
         let frames = Self.frames(ratios: paths.map(heightRatio), width: width, columns: Self.columns(for: width), spacing: spacing)
         attributes = zip(paths, frames).map { path, frame in
             let item = UICollectionViewLayoutAttributes(forCellWith: path)
