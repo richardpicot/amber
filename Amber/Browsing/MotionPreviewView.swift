@@ -145,8 +145,11 @@ final class MotionPreviewView: UIView {
                 let start = max(0, duration.seconds - Self.endingFade)
                 self.endingObserver = player.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: start, preferredTimescale: 600))],
                                                                      queue: .main) { [weak self] in
-                    guard let self, self.token == token else { return }
-                    self.fadeOut(duration: Self.endingFade)
+                    // Called on the main queue, as asked for above.
+                    MainActor.assumeIsolated {
+                        guard let self, self.token == token else { return }
+                        self.fadeOut(duration: Self.endingFade)
+                    }
                 }
             }
         }

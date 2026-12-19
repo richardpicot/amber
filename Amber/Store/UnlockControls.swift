@@ -32,7 +32,7 @@ final class UnlockControls: UIStackView {
         let shared = buy.configuration?.titleTextAttributesTransformer
         buy.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = shared?.transform(attributes) ?? attributes
-            attributes.paragraphStyle = Self.centred
+            attributes.merge(Self.centred())
             return attributes
         }
         status.textAlignment = .center
@@ -44,7 +44,7 @@ final class UnlockControls: UIStackView {
         plain.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = Typeface.rounded(.subheadline, weight: .medium)
-            attributes.paragraphStyle = UnlockControls.centred
+            attributes.merge(UnlockControls.centred())
             return attributes
         }
         restore = UIButton(configuration: plain, primaryAction: UIAction { [weak self] _ in self?.restorePurchase() })
@@ -59,11 +59,14 @@ final class UnlockControls: UIStackView {
         update()
         if Store.shared.product == nil { Task { await Store.shared.loadProduct() } }
     }
-    private static let centred: NSParagraphStyle = {
+    /// Centred lines, so titles that wrap at large text sizes stay centred: `titleAlignment` alone leaves the
+    /// wrapped lines ragged left. The title transformers are Sendable closures and a paragraph style isn't
+    /// Sendable, so each call makes its own and passes it in by its `NSAttributedString` key.
+    nonisolated private static func centred() -> AttributeContainer {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
-        return style
-    }()
+        return AttributeContainer([.paragraphStyle: style])
+    }
 
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }

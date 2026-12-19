@@ -53,13 +53,19 @@ enum AmbientGlow {
     /// Forgets every glow made so far, after the values they were made with change.
     /// Makes the glow for `pieces` laid out in a card or tile of `size` points, then calls back on the main
     /// thread. `key` names what's shown, so a glow is only made once.
-    @MainActor static func make(key: String, size: CGSize, pieces: [Piece], completion: @escaping (UIImage?) -> Void) {
-        let cacheKey = "\(key)|\(Int(size.width))x\(Int(size.height))" as NSString
-        if let cached = cache.object(forKey: cacheKey) { completion(cached); return }
+    @MainActor static func make(key: String, size: CGSize, pieces: [Piece], completion: @escaping @MainActor (UIImage?) -> Void) {
+        // A Swift string crosses to the background queue; the cache compares keys by value, so a fresh NSString
+        // made from it finds the same glow.
+        let cacheKey = "\(key)|\(Int(size.width))x\(Int(size.height))"
+        if let cached = cache.object(forKey: cacheKey as NSString) { completion(cached); return }
         let values = ShadowStyle.values
+        // The callers' closures keep a flag for whether the glow came straight from the cache, so they can't be
+        // Sendable. This one is only ever called on the main queue, which makes passing it through the
+        // background queue safe.
+        nonisolated(unsafe) let completion = completion
         queue.async {
             let glow = render(size: size, pieces: pieces, values: values)
-            if let glow { cache.setObject(glow, forKey: cacheKey) }
+            if let glow { cache.setObject(glow, forKey: cacheKey as NSString) }
             DispatchQueue.main.async { completion(glow) }
         }
     }
