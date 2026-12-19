@@ -38,9 +38,12 @@ final class PlaceholderGridView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
-        let columns = MasonryLayout.columns(for: bounds.width)
+        // In from the sides as far as the grid's photos are.
+        let insets = MasonryLayout.sideInsets(of: self)
+        let width = bounds.width - insets.left - insets.right
+        let columns = MasonryLayout.columns(for: width)
         // Enough tiles to fill the screen, whatever its height.
-        let count = max(12, Int(bounds.height / (bounds.width / CGFloat(columns))) * columns + columns * 2)
+        let count = max(12, Int(bounds.height / (width / CGFloat(columns))) * columns + columns * 2)
         while tiles.count < count {
             let tile = UIView()
             tile.backgroundColor = Self.fill
@@ -50,9 +53,9 @@ final class PlaceholderGridView: UIView {
             tiles.append(tile)
         }
         let ratios = (0..<tiles.count).map { Self.ratios[$0 % Self.ratios.count] }
-        let frames = MasonryLayout.frames(ratios: ratios, width: bounds.width, columns: columns, spacing: Self.spacing)
+        let frames = MasonryLayout.frames(ratios: ratios, width: width, columns: columns, spacing: Self.spacing)
         // Starts where the grid's first photos do: below the bar.
-        for (tile, frame) in zip(tiles, frames) { tile.frame = frame.offsetBy(dx: 0, dy: safeAreaInsets.top) }
+        for (tile, frame) in zip(tiles, frames) { tile.frame = frame.offsetBy(dx: insets.left, dy: safeAreaInsets.top) }
     }
 }
 
@@ -103,11 +106,9 @@ final class PhotoAccessOverlay: UIView {
         button.configuration?.imagePadding = 8
         button.accessibilityIdentifier = "requestPhotoAccess"
         stack.addArrangedSubview(photos)
-        stack.setCustomSpacing(36, after: photos)
         stack.addArrangedSubview(title)
         stack.setCustomSpacing(10, after: title)
         stack.addArrangedSubview(subtitle)
-        stack.setCustomSpacing(36, after: subtitle)
         stack.addArrangedSubview(button)
         scroll.alwaysBounceVertical = false
         // The scroll view sits between the bars already, so it needs no insets of its own.
@@ -125,8 +126,8 @@ final class PhotoAccessOverlay: UIView {
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
-            // The message is centred in the safe area, clear of a side status bar as on iPhone Duo. The placeholder
-            // photos behind it run edge to edge, as the grid does.
+            // The message is centred in the safe area, clear of a side status bar as on iPhone Duo, or the Dynamic
+            // Island in landscape.
             scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             page.widthAnchor.constraint(equalTo: frame.widthAnchor),
@@ -147,6 +148,8 @@ final class PhotoAccessOverlay: UIView {
             part.alpha = 0
             part.transform = CGAffineTransform(translationX: 0, y: step.rise)
         }
+        updateSpacing()
+        registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in self.updateSpacing() }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -155,6 +158,14 @@ final class PhotoAccessOverlay: UIView {
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         centring.constant = -(safeAreaInsets.top - safeAreaInsets.bottom) / 2 - 12
+    }
+
+    /// The space around the title and subtitle, closed up on a short screen, as with an iPhone in landscape, so
+    /// the button stays in view without scrolling.
+    private func updateSpacing() {
+        let gap: CGFloat = traitCollection.verticalSizeClass == .compact ? 20 : 36
+        stack.setCustomSpacing(gap, after: photos)
+        stack.setCustomSpacing(gap, after: subtitle)
     }
 
     /// Swaps the words, the button and the photos' look between asking and access being off, cross-fading in place.
