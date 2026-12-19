@@ -36,11 +36,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private let masonry = MasonryLayout()
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
     private var permission: PermissionViewController?
-    /// Shown while iOS is asked for photo access: placeholder tiles behind the grid, and a blurred overlay in
+    /// Shown while iOS is asked for photo access: placeholder tiles behind the grid, and an overlay in
     /// front of it. Both go once the photos have filled in, or access is declined.
     private var placeholders: PlaceholderGridView?
     private var accessOverlay: PhotoAccessOverlay?
-    /// Set when access is granted from the overlay, so the first photos to arrive fill in top to bottom.
+    /// Set when access is granted from the overlay, or when the app opens with access, so the first photos to
+    /// arrive fill in top to bottom. On opening, the grid stays invisible until the reveal, so the photos are
+    /// never seen before they fade in.
     private var revealPhotosOnArrival = false
     private var sections: [Section] = []
     private var scale: Timescale = .all
@@ -186,6 +188,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             MainActor.assumeIsolated { self?.storeChanged() }
         }
         restoreAnchor = saved?.photoID
+        // Opening with access: the photos fill in the same way as when access is first granted.
+        if library.canBrowse {
+            revealPhotosOnArrival = true
+            collection.alpha = 0
+        }
         library.start(progressive: scale == .all && (saved?.index ?? 0) < PhotoLibrary.firstBatch - 50)
         // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
         autoplayObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -204,6 +211,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         super.viewDidAppear(animated)
         updateMotionPreviews()
         showWelcomeIfNeeded()
+        // Photos that arrived before the screen showed fill in now, where they can be seen.
+        if revealPhotosOnArrival && !library.photos.isEmpty { revealPhotos() }
     }
 
     /// The first-run screens, shown while iOS hasn't asked for photo access yet: in practice, the first run.
@@ -281,9 +290,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     /// The first photos fade in from the top of the screen to the bottom, over the placeholders, which then go.
+    /// Waits until the screen is showing.
     private func revealPhotos() {
+        guard view.window != nil else { return }
         revealPhotosOnArrival = false
+        // Settles where the grid opens first (a saved place is applied in layout), so the photos that fill in
+        // are the ones that stay on screen.
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
         collection.layoutIfNeeded()
+        collection.alpha = 1
         let top = collection.contentOffset.y + collection.adjustedContentInset.top
         let height = max(1, collection.bounds.height)
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
