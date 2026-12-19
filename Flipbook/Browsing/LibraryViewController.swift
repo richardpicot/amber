@@ -683,7 +683,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             // A held tile keeps playing until the finger lifts, even with motion previews off.
             if path == heldPath { if cell.motion.isPlaying { playing += 1 }; continue }
             guard enabled, sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
-                  case .photo(let photo) = sections[path.section].items[path.item], photo.hasMotion,
+                  case .photo(let photo) = sections[path.section].items[path.item], Self.previews(photo),
                   cell.frame.intersects(viewport) else { cell.motion.stop(); continue }
             if cell.motion.isPlaying { playing += 1 }
             else { waiting.append((cell, photo, abs(cell.frame.midY - viewport.midY))) }
@@ -691,6 +691,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         for next in waiting.sorted(by: { $0.distance < $1.distance }).prefix(max(0, Self.maxMotionPreviews - playing)) {
             next.cell.motion.play(next.photo, library: library)
         }
+    }
+
+    /// Videos shorter than this stay still in the grid: a clip that short loops too fast to read
+    /// as anything but a flicker. They still play when opened, or pressed and held.
+    private static let shortestPreviewedVideo: TimeInterval = 1
+
+    /// Whether a photo plays on its own as the grid scrolls: Live Photos, and videos that aren't too short.
+    private static func previews(_ photo: Photo) -> Bool {
+        guard photo.hasMotion else { return false }
+        return (photo.duration ?? .infinity) >= shortestPreviewedVideo
     }
 
     private func stopMotionPreviews() {
