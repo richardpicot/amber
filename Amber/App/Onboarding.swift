@@ -213,7 +213,7 @@ final class WelcomeViewController: OnboardingPage {
         title.accessibilityTraits = .header
         content.addArrangedSubview(title)
 
-        let description = label("Let little ones explore your photos without changing or sharing them.",
+        let description = label("A simple, view-only photo library for little ones to explore freely, with no option to delete, edit, or share.",
                                 font: Typeface.rounded(.body), color: .secondaryLabel)
         description.textAlignment = .center
         content.addArrangedSubview(description)
