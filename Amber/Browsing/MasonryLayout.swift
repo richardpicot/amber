@@ -8,7 +8,12 @@ final class MasonryLayout: UICollectionViewLayout {
     var heightRatio: (IndexPath) -> CGFloat = { _ in 1 }
     var spacing: CGFloat = 8
 
-    private var attributes: [UICollectionViewLayoutAttributes] = []
+    /// Every tile's height ratio, read once for each set of photos, and every tile's frame at the current width.
+    private var ratios: [CGFloat] = []
+    private var frames: [CGRect] = []
+    /// Layout attributes for the tiles the collection view has asked about, by item: the few on screen, out of
+    /// what can be tens of thousands of tiles.
+    private var attributes: [Int: UICollectionViewLayoutAttributes] = [:]
     private var contentHeight: CGFloat = 0
     private var tallestItem: CGFloat = 0
     /// The items that end a column, with nothing below them: the last one placed in each.
@@ -106,34 +111,48 @@ final class MasonryLayout: UICollectionViewLayout {
         if context.invalidateDataSourceCounts { dataChanged = true }
     }
 
+    /// Call when the photos change. The collection view reports a reload only to the layout it's using at the
+    /// time, so photos that change while Years or Months is showing would otherwise leave this layout holding
+    /// the tiles of the photos it last showed.
+    func photosChanged() { dataChanged = true }
+
     /// Places every tile, but only when the photos, the width or the side insets have changed. The collection
     /// view also asks for a new layout whenever its insets change, which happens on every frame while the
     /// navigation bar tucks away or comes back; placing every tile again each time made scrolling judder.
     override func prepare() {
         super.prepare()
         guard let collectionView, collectionView.numberOfSections > 0 else {
-            attributes = []; contentHeight = 0; dataChanged = true; return
+            ratios = []; frames = []; attributes = [:]
+            contentHeight = 0; tallestItem = 0; columnEnds = []; dataChanged = true
+            return
         }
         // Turning the phone the other way round swaps the sides without changing the width, so both sides are
         // part of what the placement depends on.
         let insets = Self.sideInsets(of: collectionView)
         let key = (width: collectionView.bounds.width, left: insets.left, right: insets.right)
-        guard dataChanged || key != placedFor else { return }
+        let count = collectionView.numberOfItems(inSection: 0)
+        guard dataChanged || key != placedFor || count != frames.count else { return }
+        // The ratios depend only on the photos, so a new width reuses them.
+        if dataChanged || count != ratios.count {
+            ratios = (0..<count).map { heightRatio(IndexPath(item: $0, section: 0)) }
+        }
         dataChanged = false
         placedFor = key
         let width = key.width - key.left - key.right
-        let count = collectionView.numberOfItems(inSection: 0)
-        let paths = (0..<count).map { IndexPath(item: $0, section: 0) }
-        let frames = Self.frames(ratios: paths.map(heightRatio), width: width, columns: Self.columns(for: width), spacing: spacing)
-            .map { $0.offsetBy(dx: key.left, dy: 0) }
-        attributes = zip(paths, frames).map { path, frame in
-            let item = UICollectionViewLayoutAttributes(forCellWith: path)
-            item.frame = frame
-            return item
-        }
+        frames = Self.frames(ratios: ratios, width: width, columns: Self.columns(for: width), spacing: spacing)
+        if key.left != 0 { frames = frames.map { $0.offsetBy(dx: key.left, dy: 0) } }
+        attributes = [:]
         tallestItem = frames.map(\.height).max() ?? 0
         contentHeight = (frames.map(\.maxY).max() ?? 0) + spacing
         columnEnds = Self.columnEnds(frames)
+    }
+
+    private func attributes(at item: Int) -> UICollectionViewLayoutAttributes {
+        if let made = attributes[item] { return made }
+        let made = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: item, section: 0))
+        made.frame = frames[item]
+        attributes[item] = made
+        return made
     }
 
     /// The indices of `frames` that end a column: in each column, by its left edge, the last one placed.
@@ -150,22 +169,22 @@ final class MasonryLayout: UICollectionViewLayout {
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
         // Tiles are placed top-down, so their tops are sorted. A binary search skips everything that ends
         // above the rect: no tile starting more than one tile-height above it can reach into it.
-        var low = 0, high = attributes.count
+        var low = 0, high = frames.count
         let earliestTop = rect.minY - tallestItem
         while low < high {
             let middle = (low + high) / 2
-            if attributes[middle].frame.minY < earliestTop { low = middle + 1 } else { high = middle }
+            if frames[middle].minY < earliestTop { low = middle + 1 } else { high = middle }
         }
         var visible: [UICollectionViewLayoutAttributes] = []
-        for item in attributes[low...] {
-            if item.frame.minY > rect.maxY { break }
-            if item.frame.intersects(rect) { visible.append(item) }
+        for item in low..<frames.count {
+            if frames[item].minY > rect.maxY { break }
+            if frames[item].intersects(rect) { visible.append(attributes(at: item)) }
         }
         return visible
     }
 
     override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
-        indexPath.section == 0 && attributes.indices.contains(indexPath.item) ? attributes[indexPath.item] : nil
+        indexPath.section == 0 && frames.indices.contains(indexPath.item) ? attributes(at: indexPath.item) : nil
     }
 
     /// Scrolling keeps the layout; rotating or resizing the window recomputes it.

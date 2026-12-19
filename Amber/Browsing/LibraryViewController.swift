@@ -46,7 +46,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var revealPhotosOnArrival = false
     private var sections: [Section] = []
     private var scale: Timescale = .all
-    private var lastIDs: [String] = []
+    /// The library's photos as of the last change, to tell what the next change is.
+    private var lastPhotos: [Photo] = []
     /// Set when the person changes the album, sort order or screenshots, so the grid opens at the start of the
     /// new set: the top for newest on top, the bottom for oldest on top. Other library updates, such as iCloud
     /// syncing, keep the grid where it is.
@@ -162,7 +163,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.pin(to: view)
         collection.topEdgeEffect.style = .soft
         masonry.heightRatio = { [weak self] path in
-            guard let self, let photo = self.sections[path.section].items[path.item].photo else { return 1 }
+            // The collection view can ask about the items it last knew of before it's told they've changed.
+            guard let self, self.sections.indices.contains(path.section),
+                  self.sections[path.section].items.indices.contains(path.item),
+                  let photo = self.sections[path.section].items[path.item].photo else { return 1 }
             return MasonryLayout.tileRatio(width: photo.width, height: photo.height, id: photo.id)
         }
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
@@ -339,11 +343,30 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.collectionViewLayout.invalidateLayout()
     }
 
+    /// Turning the phone or resizing the window changes how many photos fit across, which moves everything
+    /// below the top of the grid up or down it. Where the grid was is noted before the size changes, so the same
+    /// photo can be put back at the top afterwards, or the grid kept at its start.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        guard isViewLoaded, !sections.isEmpty, collection.bounds.width > 0, placeBeforeResize == nil else { return }
+        let atStart = abs(collection.contentOffset.y - startOffset().y) < 1
+        placeBeforeResize = (atStart, atStart ? nil : visibleAnchor())
+        // Forgotten if the width didn't change after all, so it can't be applied to a later, unrelated change.
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.placeBeforeResize = nil }
+    }
+    private var placeBeforeResize: (atStart: Bool, anchor: String?)?
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if lastWidth != collection.bounds.width {
+            let isFirst = lastWidth == 0
             lastWidth = collection.bounds.width
             collection.collectionViewLayout.invalidateLayout()
+            if let place = placeBeforeResize, !scrollToStartOnLayout, restoreOnLayout == nil {
+                if place.atStart { scrollToStartOnLayout = true } else { restoreOnLayout = place.anchor }
+            }
+            placeBeforeResize = nil
+            if !isFirst { refreshTilesAfterResize() }
         }
         if scrollToStartOnLayout && collection.bounds.width > 0 && !sections.isEmpty {
             scrollToStartOnLayout = false
@@ -357,6 +380,27 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
         updateMoreHint()
     }
+
+    /// Tiles on screen were given thumbnails for their old size, and know whether they ended a column in the
+    /// old arrangement. Both are brought up to date once the width has settled: dragging an iPad window's edge
+    /// passes through a new width on every frame.
+    private func refreshTilesAfterResize() {
+        tileRefresh?.cancel()
+        let refresh = DispatchWorkItem { [weak self] in
+            guard let self, self.scale == .all else { return }
+            for path in self.collection.indexPathsForVisibleItems {
+                guard let cell = self.collection.cellForItem(at: path) as? PhotoCell,
+                      self.sections.indices.contains(path.section), self.sections[path.section].items.indices.contains(path.item),
+                      case .photo(let photo) = self.sections[path.section].items[path.item] else { continue }
+                // The photo already showing stays until the sharper one arrives.
+                cell.photoView.show(photo, library: self.library, size: self.thumbnailSize(at: path))
+                cell.endsColumn = self.masonry.columnEnds.contains(path.item)
+            }
+        }
+        tileRefresh = refresh
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.resizeSettle, execute: refresh)
+    }
+    private var tileRefresh: DispatchWorkItem?
 
     /// Scrolls so the photo or card holding `id` sits at the top of the grid, just below the bar, the same
     /// distance down as the level's first photo or card when the grid opens; as far as the content allows. A
@@ -423,7 +467,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Saves the level and the photo at the top of the screen for the next launch. At the start of the grid it
     /// saves no photo, so photos taken in the meantime still appear at the start next time.
     private func savePlace() {
-        guard isPhotoMode, !sections.isEmpty else { return }
+        // While the last place is still waiting to be restored, the grid isn't there yet: leaving the app
+        // during launch would otherwise save the start of the grid over it.
+        guard isPhotoMode, !sections.isEmpty, restoreAnchor == nil, restoreOnLayout == nil else { return }
         let atStart = abs(collection.contentOffset.y - startOffset().y) < 1
         let anchor = atStart ? nil : visibleAnchor()
         let index = anchor.flatMap { id in timelinePhotos.firstIndex { $0.id == id } } ?? 0
@@ -439,20 +485,39 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         return CGPoint(x: 0, y: max(top, bottom))
     }
 
+    /// The viewer, while a photo is open.
+    private var openViewer: PhotoViewerController? {
+        (presentedViewController as? UINavigationController)?.viewControllers.first as? PhotoViewerController
+    }
+
+    /// The photo or card at the top of the screen and how far down the screen it sits, to put it back exactly
+    /// there after the grid is rebuilt.
+    private func placeOnScreen() -> (id: String, top: CGFloat)? {
+        guard let path = leadingVisiblePath(), let id = sections[path.section].items[path.item].photo?.id,
+              let frame = collection.layoutAttributesForItem(at: path)?.frame else { return nil }
+        return (id, frame.minY - collection.contentOffset.y)
+    }
+
     private func libraryChanged() {
-        let ids = library.photos.map(\.id)
-        let changed = ids != lastIDs
+        // Whole photos are compared, not just their identifiers: a photo cropped or rotated in Photos keeps its
+        // identifier but needs a tile of its new shape.
+        let photos = library.photos
+        let changed = photos != lastPhotos
         // The rest of the library arriving after the first screenful: same photos at the top, more below.
-        let extended = !lastIDs.isEmpty && ids.count > lastIDs.count && ids.starts(with: lastIDs)
-        if !library.canBrowse || (changed && !extended && !library.isLoading) {
-            // Access may have been revoked or the visible asset removed while browsing. The first-run
-            // screens stay: they're what asks for access.
+        let extended = !lastPhotos.isEmpty && photos.count > lastPhotos.count && photos.starts(with: lastPhotos)
+        if !library.canBrowse {
+            // Access was revoked while browsing, so nothing stays open. The first-run screens stay: they're what
+            // asks for access.
             if !(navigationController?.presentedViewController is OnboardingFlow) {
                 navigationController?.dismiss(animated: false)
             }
             navigationController?.popToRootViewController(animated: false)
+        } else if changed, !library.isLoading, let viewer = openViewer, !photos.contains(viewer.currentPhoto) {
+            // The open photo has been deleted or edited. Any other change, such as new photos arriving from
+            // iCloud, leaves the viewer open on the photos it has.
+            navigationController?.dismiss(animated: false)
         }
-        lastIDs = ids
+        lastPhotos = photos
         updateAccessGate()
         // Loading counts as having photos: the grid shows straight away and fills in. The empty screen waits
         // until a finished read has found nothing.
@@ -481,17 +546,28 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             permission?.removeFromParent()
             permission = nil
             // Albums can change without the visible photos changing, so the menu always refreshes.
-            if extended { rebuild(keepingPosition: true) }
-            else if changed || sections.isEmpty {
+            if extended {
+                // Oldest on top, the grid's start is its bottom, where the new photos have just been added.
+                let staysAtStart = library.oldestFirst && abs(collection.contentOffset.y - startOffset().y) < 1
+                rebuild(keepingPosition: true)
+                if staysAtStart { collection.setContentOffset(startOffset(), animated: false) }
+            } else if changed || sections.isEmpty {
                 // A different set of photos: places saved for zooming back out no longer apply.
                 returnOffsets = [:]
                 enteredAnchors = [:]
-                // Stay on the photo at the top of the screen, unless the person asked for a different set. On
-                // launch, that's the photo they left off at.
+                // On launch, the grid returns to the photo the person left off at. When they've asked for a
+                // different set, it opens at the start. Otherwise the library changed by itself, such as photos
+                // arriving from iCloud, and the grid stays where it is: at the start if it was there, so new
+                // photos show, and elsewhere with the photo at the top of the screen kept exactly in place.
                 let restoring = !startAtStart && restoreAnchor != nil
-                let anchor = startAtStart ? nil : restoreAnchor ?? visibleAnchor()
+                let atStart = sections.isEmpty || abs(collection.contentOffset.y - startOffset().y) < 1
+                let place = startAtStart || restoring || atStart ? nil : placeOnScreen()
+                let anchor = startAtStart ? nil : restoreAnchor ?? place?.id
                 if !library.isLoading { startAtStart = false }
                 rebuild(anchor: anchor, restoring: restoring)
+                if let place, let path = path(for: place.id), let frame = collection.layoutAttributesForItem(at: path)?.frame {
+                    collection.setContentOffset(clampedOffset(frame.minY - place.top), animated: false)
+                }
                 // Used once photos have arrived, found or not: later updates keep the grid where it is.
                 if !library.photos.isEmpty { restoreAnchor = nil }
                 if revealPhotosOnArrival && !library.photos.isEmpty { revealPhotos() }
@@ -534,6 +610,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
         library.stopCaching()
         updateChromeStyle()
+        masonry.photosChanged()
         let target: UICollectionViewLayout = scale == .all ? masonry : layout
         if collection.collectionViewLayout !== target { collection.setCollectionViewLayout(target, animated: false) }
         collection.reloadData()
@@ -706,8 +783,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Plays videos and Live Photos while any part of them is on screen, and stops them once they've left.
     /// A preview that's playing keeps playing until its tile scrolls away, so previews don't flicker on
     /// and off mid-scroll. New previews start nearest the middle of the screen first, up to a limit.
-    /// Runs on every scroll, so it only looks at the handful of cells on screen.
-    private func updateMotionPreviews() {
+    /// Runs on every scroll, so it only looks at the handful of cells on screen. With `startingNew` off, as
+    /// during a fast scroll, previews that have left still stop but none start.
+    private func updateMotionPreviews(startingNew: Bool = true) {
         let enabled = motionPreviews && isPhotoMode && scale == .all
             && view.window != nil && presentedViewController == nil
         let viewport = collection.bounds
@@ -720,9 +798,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             guard enabled, sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
                   case .photo(let photo) = sections[path.section].items[path.item], Self.previews(photo),
                   cell.frame.intersects(viewport) else { cell.motion.stop(); continue }
-            if cell.motion.isPlaying { playing += 1 }
+            // A preview with nothing to play, such as one still in iCloud on mobile data, doesn't count towards the
+            // limit, so a tile that can play takes its place.
+            if cell.motion.isPlaying { if !cell.motion.didFail { playing += 1 } }
             else { waiting.append((cell, photo, abs(cell.frame.midY - viewport.midY))) }
         }
+        guard startingNew else { return }
         for next in waiting.sorted(by: { $0.distance < $1.distance }).prefix(max(0, Self.maxMotionPreviews - playing)) {
             next.cell.motion.play(next.photo, library: library)
         }
@@ -1212,8 +1293,24 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        updateMotionPreviews()
+        // During a fast scroll a tile is gone in a fraction of a second, and starting its preview means reading
+        // a video, or copying one out of a Live Photo, that's never seen. Previews start once the grid slows.
+        let now = CACurrentMediaTime(), offset = scrollView.contentOffset.y
+        var isFast = false
+        if let last = lastScroll, now > last.time, scrollView.isDragging || scrollView.isDecelerating {
+            isFast = abs(offset - last.offset) / (now - last.time) > scrollView.bounds.height
+        }
+        lastScroll = (offset, now)
+        updateMotionPreviews(startingNew: !isFast)
         updateMoreHint()
+    }
+    /// The grid's position and the time at the last scroll, for its speed.
+    private var lastScroll: (offset: CGFloat, time: CFTimeInterval)?
+
+    // A scroll stopped dead, by a touch or by reaching the end, sends no further scroll to start previews from.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { updateMotionPreviews() }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { updateMotionPreviews() }
     }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {

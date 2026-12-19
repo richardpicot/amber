@@ -37,16 +37,24 @@ final class MorePhotosHint: UIView {
         // VoiceOver can't pull past the end; Unlock your library in the menu offers the same.
         accessibilityElementsHidden = true
         registerForTraitChanges([UITraitAccessibilityContrast.self]) { (hint: MorePhotosHint, _) in hint.style() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) { (hint: MorePhotosHint, _) in
+            hint.fitted = nil
+        }
         style()
         reset()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// The hint's size at `width`, which it may wrap to at large text sizes.
+    /// Asked for on every scroll, so the answer is kept until the width or the text size changes.
     func fittingSize(width: CGFloat) -> CGSize {
-        stack.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                                      withHorizontalFittingPriority: .fittingSizeLevel, verticalFittingPriority: .fittingSizeLevel)
+        if let fitted, fitted.width == width { return fitted.size }
+        let size = stack.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+                                                 withHorizontalFittingPriority: .fittingSizeLevel, verticalFittingPriority: .fittingSizeLevel)
+        fitted = (width, size)
+        return size
     }
+    private var fitted: (width: CGFloat, size: CGSize)?
 
     override func layoutSubviews() {
         super.layoutSubviews()

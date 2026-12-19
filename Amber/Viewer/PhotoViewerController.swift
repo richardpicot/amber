@@ -131,6 +131,23 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         photoChanged()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard laidOutSize != view.bounds.size else { return }
+        let isFirst = laidOutSize == .zero
+        laidOutSize = view.bounds.size
+        // The neighbours are prepared at the size the pages ask for, so a new size prepares them again: once the
+        // size has settled, since dragging an iPad window's edge passes through a new size on every frame.
+        resizePreheat?.cancel()
+        if isFirst { preheatNeighbours(); return }
+        let preheat = DispatchWorkItem { [weak self] in self?.preheatNeighbours() }
+        resizePreheat = preheat
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.resizeSettle, execute: preheat)
+    }
+    /// The size the viewer was last laid out at, or zero before its first layout.
+    private var laidOutSize = CGSize.zero
+    private var resizePreheat: DispatchWorkItem?
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateSound()
@@ -217,7 +234,9 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     /// Shrinks the photo back into its tile from wherever it is on screen, including mid-drag or zoomed in.
     private func close() {
-        guard !isClosing else { return }
+        // Not while the photo is still flying out of its tile: Back and Escape work during that fraction of a
+        // second, and closing then would run both animations at once.
+        guard !isClosing, flight == nil else { return }
         isClosing = true
         view.isUserInteractionEnabled = false
         let page = currentPage
@@ -225,7 +244,11 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         let tile = source?()
         let sourceView = tile?.photo
         guard !UIAccessibility.isReduceMotionEnabled, let page, let image, let sourceView else {
-            UIView.animate(withDuration: Motion.fade, animations: { self.view.alpha = 0 }) { _ in
+            UIView.animate(withDuration: Motion.fade, animations: {
+                self.view.alpha = 0
+                // The bar buttons belong to the navigation controller, not this view, so they're hidden with it.
+                self.chromeAlpha = 0
+            }) { _ in
                 self.draggedSource?.alpha = 1
                 self.draggedShadow?.alpha = 1
                 self.finishClosing()
@@ -294,6 +317,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     /// The photo follows the finger directly. The background fades over the first third of the screen's
     /// height, and the buttons over the first 30 points, so they're gone almost as soon as a drag starts.
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
+        // Escape can close the viewer in the middle of a drag; the drag then leaves the closing animation alone.
+        guard !isClosing else { return }
         let translation = gesture.translation(in: view)
         let distance = dragFromEdge ? abs(translation.x) : abs(translation.y)
         switch gesture.state {
@@ -388,7 +413,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
 
     private func step(_ delta: Int) -> Bool {
         let next = currentIndex + delta
-        guard !turning, photos.indices.contains(next) else { return false }
+        guard !turning, !isClosing, flight == nil, photos.indices.contains(next) else { return false }
         turning = true
         pager.setViewControllers([page(next)], direction: delta > 0 ? .forward : .reverse, animated: false)
         currentIndex = next
@@ -410,7 +435,8 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private func preheatNeighbours() {
         // On mobile data, only what's opened downloads; neighbours load when swiped to.
         guard AutomaticDownloads.allowed else { library.stopPreheatingViewer(); return }
-        guard view.bounds.width > 0 else { return }
+        // Before the first layout the size isn't known; `viewDidLayoutSubviews` asks again once it is.
+        guard laidOutSize != .zero else { return }
         let scale = traitCollection.displayScale
         let size = CGSize(width: view.bounds.width * scale, height: view.bounds.height * scale)
         let nearby = (currentIndex - 2...currentIndex + 2).filter { $0 != currentIndex && photos.indices.contains($0) }
@@ -467,6 +493,8 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     private var requestedSize = CGSize.zero
     /// Whether the extra-detail image for zooming in has been asked for.
     private var requestedZoomDetail = false
+    /// A new image request waiting for a changing size to settle.
+    private var resizeRequest: DispatchWorkItem?
     /// The grid thumbnail to show until the full image arrives.
     var placeholder: UIImage?
     /// Reports this page's iCloud download progress, from 0 to 1, or `nil` when nothing is downloading.
@@ -545,6 +573,7 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard requestedSize != scroll.bounds.size else { return }
+        let isFirst = requestedSize == .zero
         requestedSize = scroll.bounds.size
         scroll.setZoomScale(1, animated: false)
         // The zoomable view is exactly the photo's fitted size, not the whole screen, so pinching and panning
@@ -555,8 +584,19 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
         scroll.contentSize = photoView.frame.size
         centrePhoto()
         scroll.contentOffset = CGPoint(x: -scroll.contentInset.left, y: -scroll.contentInset.top)
-        // Exactly the screen's pixels: smaller to download from iCloud than the extra detail zooming needs,
-        // which is fetched only when someone zooms in. The viewer preheats neighbours at this same size.
+        // The first image is asked for at once. After that the size is changing: turning the phone changes it
+        // once, but dragging an iPad window's edge passes through a new size on every frame, so the request waits
+        // for the size to settle rather than starting and cancelling a full-screen image each time.
+        resizeRequest?.cancel()
+        if isFirst { requestImage(); return }
+        let request = DispatchWorkItem { [weak self] in self?.requestImage() }
+        resizeRequest = request
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.resizeSettle, execute: request)
+    }
+
+    /// Asks for the photo at exactly the screen's pixels: smaller to download from iCloud than the extra detail
+    /// zooming needs, which is fetched only when someone zooms in. The viewer preheats neighbours at this same size.
+    private func requestImage() {
         let scale = traitCollection.displayScale
         requestedZoomDetail = false
         photoView.show(photo, library: library, size: CGSize(width: scroll.bounds.width * scale, height: scroll.bounds.height * scale),
@@ -577,6 +617,7 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     /// Fetches the extra detail as soon as a pinch starts, so the photo sharpens while it's held enlarged.
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         guard !requestedZoomDetail else { return }
+        resizeRequest?.cancel()
         requestedZoomDetail = true
         let pixels = traitCollection.displayScale * 3
         photoView.show(photo, library: library, size: CGSize(width: scroll.bounds.width * pixels, height: scroll.bounds.height * pixels),
@@ -603,6 +644,9 @@ final class PhotoDetailPage: UIViewController, UIScrollViewDelegate, UIGestureRe
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         video?.stop()
+        // The extra detail fetched for zooming is several times the size of the screen's own image. The pager
+        // keeps this page for swiping back to, so it returns to the screen-sized one.
+        if requestedZoomDetail { requestImage() }
     }
 
     /// The image on screen, for the viewer's closing animation.

@@ -9,6 +9,9 @@ enum Motion {
     static let close: TimeInterval = 0.25
     /// Plain fades used in place of movement, such as under Reduce Motion.
     static let fade: TimeInterval = 0.25
+    /// How long a new size must hold before images are asked for at it. Dragging an iPad window's edge passes
+    /// through a new size on every frame; only the one it settles on needs images.
+    static let resizeSettle: TimeInterval = 0.2
 }
 
 enum Palette {

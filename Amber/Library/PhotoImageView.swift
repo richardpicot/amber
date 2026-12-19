@@ -64,7 +64,8 @@ final class PhotoImageView: UIView {
         self.token = token
         if !same { imageView.image = placeholder }
         retry.isHidden = true
-        if fullSize { spinner.startAnimating() }
+        // Only over an empty frame: a new size of a photo that's already showing loads behind it.
+        if fullSize && imageView.image == nil { spinner.startAnimating() }
         // A failed thumbnail must still open its viewer. Retry is interactive only in detail.
         retry.isUserInteractionEnabled = fullSize
         imageView.contentMode = fullSize ? .scaleAspectFit : .scaleAspectFill

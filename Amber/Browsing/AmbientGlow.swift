@@ -58,17 +58,21 @@ enum AmbientGlow {
         // made from it finds the same glow.
         let cacheKey = "\(key)|\(Int(size.width))x\(Int(size.height))"
         if let cached = cache.object(forKey: cacheKey as NSString) { completion(cached); return }
+        // A tile asks twice in quick succession, as its quick first image and then its sharp one arrive. If the
+        // first glow is still being made, the second waits for it rather than making another.
+        if waiting[cacheKey] != nil { waiting[cacheKey]?.append(completion); return }
+        waiting[cacheKey] = [completion]
         let values = ShadowStyle.values
-        // The callers' closures keep a flag for whether the glow came straight from the cache, so they can't be
-        // Sendable. This one is only ever called on the main queue, which makes passing it through the
-        // background queue safe.
-        nonisolated(unsafe) let completion = completion
         queue.async {
             let glow = render(size: size, pieces: pieces, values: values)
             if let glow { cache.setObject(glow, forKey: cacheKey as NSString) }
-            DispatchQueue.main.async { completion(glow) }
+            DispatchQueue.main.async {
+                for completion in waiting.removeValue(forKey: cacheKey) ?? [] { completion(glow) }
+            }
         }
     }
+    /// Who is waiting for each glow that's being made, by cache key.
+    @MainActor private static var waiting: [String: [@MainActor (UIImage?) -> Void]] = [:]
 
     private static func render(size: CGSize, pieces: [Piece], values: ShadowValues) -> UIImage? {
         guard size.width > 0, size.height > 0, !pieces.isEmpty, values.glowResolution > 0 else { return nil }

@@ -65,6 +65,12 @@ final class MotionPreviewView: UIView {
     /// Ignores a request that finishes after the preview was stopped or the cell reused.
     private var token = UUID()
     private(set) var isPlaying = false
+    /// Set when there turned out to be nothing to play, such as a video still in iCloud while on mobile data.
+    /// The view stays as it is, so it isn't asked again on every scroll, and the grid gives its place among the
+    /// previews to another tile. Cleared by `stop()`.
+    private(set) var didFail = false
+    /// Watches for an opened video finishing its first play-through.
+    private var firstLoop: NSKeyValueObservation?
     /// Muted unless the viewer turns sound on for the one video it's showing. Grid previews never set it.
     var isMuted = true { didSet { player?.isMuted = isMuted } }
     /// Set by the viewer, where a video was opened on purpose: download it from iCloud if needed, at a
@@ -112,7 +118,7 @@ final class MotionPreviewView: UIView {
                                          progress: { [weak self] value in if self?.token == token { self?.onProgress?(value) } }) { [weak self] item in
                 guard let self, self.token == token else { return }
                 self.onProgress?(nil)
-                guard let item else { return }
+                guard let item else { self.didFail = true; return }
                 self.start(item, token: token)
             }
         } else {
@@ -120,7 +126,7 @@ final class MotionPreviewView: UIView {
                                    progress: { [weak self] value in if self?.token == token { self?.onProgress?(value) } }) { [weak self] url in
                 guard let self, self.token == token else { return }
                 self.onProgress?(nil)
-                guard let url else { return }
+                guard let url else { self.didFail = true; return }
                 self.start(AVPlayerItem(url: url), token: token)
             }
         }
@@ -129,9 +135,20 @@ final class MotionPreviewView: UIView {
     private func start(_ item: AVPlayerItem, token: UUID) {
         let player = AVQueuePlayer()
         player.isMuted = isMuted
-        player.preventsDisplaySleepDuringVideoPlayback = false
+        // Grid previews never keep the screen awake. A video someone opened does while it plays through once, as
+        // any video player would; it loops after that, so from then on the screen can sleep as usual rather than
+        // stay lit for as long as the video is left open.
+        player.preventsDisplaySleepDuringVideoPlayback = isFullScreen && loops
         if loops {
-            looper = AVPlayerLooper(player: player, templateItem: item)
+            let looper = AVPlayerLooper(player: player, templateItem: item)
+            self.looper = looper
+            if isFullScreen {
+                firstLoop = looper.observe(\.loopCount) { [weak player] looper, _ in
+                    guard looper.loopCount > 0 else { return }
+                    // Key-value observations can arrive on any thread.
+                    DispatchQueue.main.async { player?.preventsDisplaySleepDuringVideoPlayback = false }
+                }
+            }
         } else {
             singleItem = item
             // Hold the last frame at the end. A queue player otherwise moves on to an empty queue and clears
@@ -169,7 +186,9 @@ final class MotionPreviewView: UIView {
     func stop() {
         guard isPlaying else { return }
         isPlaying = false
+        didFail = false
         isFadingOut = false
+        firstLoop = nil
         onProgress?(nil)
         token = UUID()
         library?.cancel(request)

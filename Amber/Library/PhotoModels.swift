@@ -53,26 +53,31 @@ enum PhotoGrouping {
     static func groups(_ photos: [Photo], by component: Calendar.Component, calendar: Calendar = .current) -> [PhotoGroup] {
         var keys: [String] = []
         var members: [String: [Photo]] = [:]
+        // Photos come in date order, so each one almost always falls in the same year or month as the one before.
+        // Checking that first saves a calendar calculation per photo, which adds up over a large library.
+        var current: (span: DateInterval, key: String)?
         for photo in photos {
             let key: String
             if let date = photo.date {
-                let parts = calendar.dateComponents([.year, .month], from: date)
-                key = component == .year ? "\(parts.year!)" : "\(parts.year!)-\(parts.month!)"
+                if let current, current.span.start <= date, date < current.span.end {
+                    key = current.key
+                } else {
+                    let parts = calendar.dateComponents([.year, .month], from: date)
+                    key = component == .year ? "\(parts.year!)" : "\(parts.year!)-\(parts.month!)"
+                    current = calendar.dateInterval(of: component == .year ? .year : .month, for: date).map { ($0, key) }
+                }
             } else {
                 key = "undated"
             }
             if members[key] == nil { keys.append(key) }
             members[key, default: []].append(photo)
         }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.setLocalizedDateFormatFromTemplate(component == .year ? "yyyy" : "MMMM yyyy")
         return keys.map { key in
             let items = members[key]!
-            let title: String
-            if let date = items.first?.date {
-                let formatter = DateFormatter()
-                formatter.calendar = calendar
-                formatter.setLocalizedDateFormatFromTemplate(component == .year ? "yyyy" : "MMMM yyyy")
-                title = formatter.string(from: date)
-            } else { title = "Undated" }
+            let title = items.first?.date.map(formatter.string(from:)) ?? "Undated"
             return PhotoGroup(id: key, title: title, photos: items)
         }
     }

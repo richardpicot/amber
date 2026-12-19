@@ -187,7 +187,11 @@ final class PhotoCell: PressableCell {
         photoView.onImage = { [weak self] image in self?.updateGlow(with: image) }
         // The outline is the clip's border, which draws over the photo, video and badge inside it.
         clip.layer.borderWidth = PhotoOutline.width
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PhotoCell, _: UITraitCollection) in cell.styleEdges() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PhotoCell, _: UITraitCollection) in
+            cell.styleEdges()
+            // Back in light mode, where the glow shows: make the one that dark mode had no use for.
+            if let source = cell.glowSource, cell.glow.image == nil { cell.updateGlow(with: source) }
+        }
         // Softly rounded tiles for the masonry grid. The content view and photo carry the same radius as the
         // clip, so the viewer's opening animation starts from a matching shape.
         for layer in [contentView.layer, shadow.layer, clip.layer, photoView.layer] {
@@ -246,6 +250,8 @@ final class PhotoCell: PressableCell {
     private func updateGlow(with image: UIImage) {
         glowSource = image
         guard let id = photoView.representedID else { return }
+        // Dark mode shows no glow, so none is made.
+        guard AmbientGlow.opacity(for: traitCollection) > 0 else { glowSize = .zero; return }
         let size = contentView.bounds.size
         // Not laid out at its new size yet: layoutSubviews makes the glow once it is.
         guard size.width > 0, size.height > 0, size == bounds.size else { glowSize = .zero; setNeedsLayout(); return }
@@ -423,7 +429,11 @@ final class PeriodCell: PressableCell {
         sheenLine.lineWidth = PhotoOutline.width
         sheen.mask = sheenLine
         card.layer.addSublayer(sheen)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PeriodCell, _: UITraitCollection) in cell.styleEdges() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: PeriodCell, _: UITraitCollection) in
+            cell.styleEdges()
+            // Back in light mode, where the glow shows: make the one that dark mode had no use for.
+            if cell.glow.image == nil { cell.updateGlow() }
+        }
         styleEdges()
         glow.isUserInteractionEnabled = false
         contentView.addSubview(glow)
@@ -599,6 +609,8 @@ final class PeriodCell: PressableCell {
     /// a glow made before they all arrived isn't reused once they have.
     private func updateGlow() {
         guard let groupID = glowKey, mosaic.bounds.width > 0, mosaic.bounds.height > 0 else { return }
+        // Dark mode shows no glow, so none is made.
+        guard AmbientGlow.opacity(for: traitCollection) > 0 else { return }
         let shown = tiles.filter { !$0.isHidden }
         let stretch = CGAffineTransform(scaleX: card.bounds.width / mosaic.bounds.width, y: card.bounds.height / mosaic.bounds.height)
         let pieces = shown.compactMap { tile in

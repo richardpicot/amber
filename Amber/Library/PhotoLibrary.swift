@@ -76,7 +76,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     override init() {
         super.init()
         AutomaticDownloads.start()
-        Self.clearLivePhotoVideos()
+        clearLivePhotoVideos()
         observeChangesIfAllowed()
     }
 
@@ -131,7 +131,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             hasLoaded = false
             isLoading = false
             stopCaching()
-            Self.clearLivePhotoVideos()
+            clearLivePhotoVideos()
             notify()
         }
     }
@@ -179,7 +179,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         guard oldest != oldestFirst else { return }
         oldestFirst = oldest
         UserDefaults.standard.set(oldest, forKey: Self.oldestFirstKey)
-        reload()
+        // The same photos the other way round, so there's no need to read the library again. A read that's
+        // under way, or hasn't happened yet, is in the old order and starts again.
+        guard hasLoaded, !isLoading else { reload(); return }
+        photos.reverse()
+        notify()
     }
 
     /// Screenshots and screen recordings, which PhotoKit marks with a media subtype.
@@ -254,10 +258,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 self.notify()
                 if self.reloadPending { self.reload() }
             }
-            // Albums last: only the menu needs them.
+            // Albums last: only the menu needs them. They don't depend on which photos are being browsed, so the
+            // list is kept even if another read has started since; that read brings a newer list after this one.
             let albums = Self.fetchAlbums(excludingScreenCaptures: excluding)
             DispatchQueue.main.async {
-                guard let self, requestGeneration == self.generation else { return }
+                guard let self, self.canBrowse, excluding == self.excludesScreenCaptures, albums != self.albums else { return }
                 self.albums = albums
                 self.notify()
             }
@@ -353,6 +358,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         let started = Date()
         // Looking up an asset's resources reads its metadata, which PhotoKit may load on demand. On the
         // main thread that stalls scrolling, so the lookup and file work happen on a background queue.
+        let mediaQueue = mediaQueue
         mediaQueue.async {
             func finish(_ url: URL?, _ outcome: String) {
                 mediaLog.debug("live photo video \(outcome, privacy: .public) after \(Self.ms(since: started)) ms, download=\(allowingDownload)")
@@ -368,7 +374,12 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             // name, so a photo edited since its video was saved gets a fresh copy rather than the old one.
             let edited = Int(asset.modificationDate?.timeIntervalSince1970 ?? 0)
             let file = folder.appendingPathComponent("\(photo.id.replacingOccurrences(of: "/", with: "_"))-\(edited)").appendingPathExtension("mov")
-            if FileManager.default.fileExists(atPath: file.path) { finish(file, "reused"); return }
+            if FileManager.default.fileExists(atPath: file.path) {
+                // Marked as just used, so tidying up keeps it over copies that haven't played for longer.
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                finish(file, "reused")
+                return
+            }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // Write to a unique name, then move into place, so a half-written file is never played.
             let partial = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
@@ -377,9 +388,12 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             if let progress { options.progressHandler = { value in DispatchQueue.main.async { progress(value) } } }
             PHAssetResourceManager.default().writeData(for: resource, toFile: partial, options: options) { error in
                 let manager = FileManager.default
-                if error == nil, (try? manager.moveItem(at: partial, to: file)) == nil { try? manager.removeItem(at: partial) }
+                // Whatever isn't moved into place is removed: a copy that failed part-way, or one that another
+                // request for the same photo finished first.
+                if error != nil || (try? manager.moveItem(at: partial, to: file)) == nil { try? manager.removeItem(at: partial) }
                 let ready = manager.fileExists(atPath: file.path)
                 finish(ready ? file : nil, ready ? "ready" : "unavailable (\(String(describing: error)))")
+                mediaQueue.async { Self.trimLivePhotoVideos() }
             }
         }
     }
@@ -387,7 +401,26 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private static func ms(since start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 
     private static let livePhotoVideoFolder = FileManager.default.temporaryDirectory.appendingPathComponent("LivePhotoPreviews", isDirectory: true)
-    private static func clearLivePhotoVideos() { try? FileManager.default.removeItem(at: livePhotoVideoFolder) }
+    /// Deleting files can be slow, so it happens on the queue the copies are made on, which also keeps the two in order.
+    private func clearLivePhotoVideos() {
+        mediaQueue.async { try? FileManager.default.removeItem(at: Self.livePhotoVideoFolder) }
+    }
+
+    /// How many Live Photo videos are kept at most. Each is a few megabytes.
+    private static let livePhotoVideoLimit = 60
+
+    /// Stops the copies piling up over a long session of scrolling: past the limit, the half used longest ago
+    /// are deleted. One that's playing is among the most recently used, and is kept.
+    private static func trimLivePhotoVideos() {
+        let manager = FileManager.default
+        guard let files = try? manager.contentsOfDirectory(at: livePhotoVideoFolder, includingPropertiesForKeys: [.contentModificationDateKey]),
+              files.count > livePhotoVideoLimit else { return }
+        func lastUsed(_ file: URL) -> Date {
+            (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        let dated = files.map { (file: $0, used: lastUsed($0)) }.sorted { $0.used < $1.used }
+        for entry in dated.dropLast(livePhotoVideoLimit / 2) { try? manager.removeItem(at: entry.file) }
+    }
 
     /// Image requests and the viewer's preheating share these options: the caching image manager only
     /// reuses a prepared image when the size, content mode and options all match the later request.
@@ -416,10 +449,21 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     /// Starts preparing the viewer's neighbouring photos at full-screen size, downloading from iCloud if
     /// needed, so swiping to them shows a sharp image straight away. Replaces the previous set.
     func preheatViewer(_ photos: [Photo], size: CGSize) {
-        stopPreheatingViewer()
         let assets = photos.compactMap { self.assets[$0.id] }
         let size = Self.clamped(size)
-        manager.startCachingImages(for: assets, targetSize: size, contentMode: .aspectFit, options: Self.imageOptions())
+        // Moving on one photo keeps most of the set, so only the photos that left it stop and only the new ones
+        // start. Stopping and restarting them all would throw away images already prepared.
+        guard let previous = viewerPreheat, previous.size == size else {
+            stopPreheatingViewer()
+            manager.startCachingImages(for: assets, targetSize: size, contentMode: .aspectFit, options: Self.imageOptions())
+            viewerPreheat = (assets, size)
+            return
+        }
+        let before = Set(previous.assets.map(\.localIdentifier)), after = Set(assets.map(\.localIdentifier))
+        let leaving = previous.assets.filter { !after.contains($0.localIdentifier) }
+        let arriving = assets.filter { !before.contains($0.localIdentifier) }
+        if !leaving.isEmpty { manager.stopCachingImages(for: leaving, targetSize: size, contentMode: .aspectFit, options: Self.imageOptions()) }
+        if !arriving.isEmpty { manager.startCachingImages(for: arriving, targetSize: size, contentMode: .aspectFit, options: Self.imageOptions()) }
         viewerPreheat = (assets, size)
     }
 

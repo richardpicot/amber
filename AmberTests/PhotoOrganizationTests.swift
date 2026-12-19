@@ -22,6 +22,19 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(months.flatMap(\.photos), input)
     }
 
+    func testGroupingDoesNotDependOnDateOrder() {
+        // Grouping checks each photo against the previous one's month first, which must not misplace a photo
+        // whose date falls outside it, whichever way the dates run.
+        let input = [photo("a", 2025, 12, 31), photo("b", 2026, 1, 1), photo("c", 2025, 12, 1), photo("d", 2026, 1, 31),
+                     Photo(id: "e", date: nil, width: 1, height: 1), photo("f", 2025, 11, 30)]
+        let months = PhotoGrouping.groups(input, by: .month, calendar: calendar)
+        XCTAssertEqual(months.map(\.id), ["2025-12", "2026-1", "undated", "2025-11"])
+        XCTAssertEqual(months.map { $0.photos.map(\.id) }, [["a", "c"], ["b", "d"], ["e"], ["f"]])
+        let years = PhotoGrouping.groups(input, by: .year, calendar: calendar)
+        XCTAssertEqual(years.map(\.id), ["2025", "2026", "undated"])
+        XCTAssertEqual(years.map { $0.photos.map(\.id) }, [["a", "c", "f"], ["b", "d"], ["e"]])
+    }
+
     func testVideoDurationsMatchPhotosFormat() {
         func text(_ seconds: TimeInterval?) -> String? {
             Photo(id: "v", date: nil, width: 1, height: 1, duration: seconds).durationText
