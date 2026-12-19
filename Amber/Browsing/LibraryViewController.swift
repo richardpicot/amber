@@ -625,7 +625,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if #available(iOS 27.0, *) {
             navigationItem.navigationBarMinimization.minimizationBehavior = photoMode && scale == .all ? .onScrollDown : .never
         }
-        menuButton.image = UIImage(systemName: photoMode ? "line.3.horizontal.decrease" : "ellipsis")
         updateTitle()
         // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
         collection.contentInset = .init(top: 0, left: 0, bottom: photoMode ? 8 : 28, right: 0)
