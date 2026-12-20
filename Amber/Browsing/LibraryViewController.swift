@@ -12,24 +12,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
     private struct Section { let title: String; let items: [Item] }
-    /// Where the person was: the level, and the photo at the top of the screen, or none at the start of the
-    /// grid. Saved as the app goes inactive and restored on the next launch, so the app reopens
-    /// where it was left, even after being closed from the app switcher.
-    private struct SavedPlace: Codable {
-        let level: Int
-        let photoID: String?
-        /// The photo's place in the grid, so launch can tell whether it's among the first photos read.
-        let index: Int
-        private static let key = "savedPlace"
-
-        static func load() -> SavedPlace? {
-            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(SavedPlace.self, from: $0) }
-        }
-
-        func save() {
-            if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
-        }
-    }
     private let library: PhotoLibrary
     private let layout = PeriodLayout()
     /// All photos uses a two-column masonry grid; years and months use the flow layout.
@@ -54,20 +36,35 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var startAtStart = false
     private var observer: NSObjectProtocol?
     private var editObserver: NSObjectProtocol?
-    private var deactivateObserver: NSObjectProtocol?
-    /// The photo to reopen at, from the last launch, until the photos holding it have arrived.
-    private var restoreAnchor: String?
-    /// Set when the grid should move to `restoreAnchor` once it's laid out.
+    /// The photo to put back at the top of the screen once the grid is laid out at its new width.
     private var restoreOnLayout: String?
     private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
-    /// Where each coarser level was scrolled when a card on it was zoomed into, so zooming back out to it
-    /// returns to the same spot.
-    private var returnOffsets: [Timescale: CGPoint] = [:]
-    /// The photo each level was zoomed into at, by level: where you came in, for when you zoom back out from
-    /// the end of that level.
-    private var enteredAnchors: [Timescale: String] = [:]
+    /// Where a level was when it was zoomed out of.
+    private struct LeftPlace {
+        /// The photo that stood for where you were: the card holding it is the one zoomed out to.
+        let anchor: String
+        /// The photo or card at the top of the screen, and how far down the screen it sat.
+        let item: String
+        let top: CGFloat
+    }
+    /// What's remembered about a level, so that moving between levels comes back to where you were.
+    private struct LevelMemory {
+        /// How far the level was scrolled when a card on it was zoomed into, so zooming back out to it returns
+        /// to the same spot.
+        var returnOffset: CGFloat?
+        /// The photo the level was zoomed into at: where you came in, for when you zoom back out from the end
+        /// of the level, or without having scrolled.
+        var enteredAnchor: String?
+        /// How far the grid was scrolled once it had landed on that photo.
+        var enteredOffset: CGFloat?
+        /// Where the level was when it was zoomed out of, so that changing back to it returns there rather
+        /// than to a card's first photo.
+        var left: LeftPlace?
+    }
+    /// Forgotten for every level when the photos change, and for a level that's skipped over or entered afresh.
+    private var memory: [Timescale: LevelMemory] = [:]
     /// Swiping in from the leading edge goes up a level: all photos to months, months to years.
     private lazy var edgeSwipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped))
     /// Whether this edge swipe has already gone up a level.
@@ -87,12 +84,50 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private lazy var openFeedback = UIImpactFeedbackGenerator(style: .light, view: collection)
     private var lastWidth: CGFloat = 0
     private var timelinePhotos: [Photo] = []
+    /// Whether the grid is showing `timelinePhotos` as tiles, rather than year or month cards. Set along with
+    /// `sections`, which `scale` runs a step ahead of during a change of level.
+    private var showsPhotos = false
+    /// The years and months the library's photos fall into. Grouping a large library takes several milliseconds,
+    /// so it's done once for each set of photos rather than on every change of level.
+    private struct Periods {
+        let photos: [Photo]
+        let years: [PhotoGroup]
+        /// Whether the photos cover more than one month.
+        let spansMonths: Bool
+        private var monthsByYear: [[PhotoGroup]]?
+        init(_ photos: [Photo]) {
+            self.photos = photos
+            years = PhotoGrouping.groups(photos, by: .year)
+            if years.count == 1 {
+                let months = PhotoGrouping.groups(years[0].photos, by: .month)
+                monthsByYear = [months]
+                spansMonths = months.count > 1
+            } else {
+                spansMonths = years.count > 1
+            }
+        }
+        /// Each year's months, in the order of `years`. Worked out the first time Months is shown.
+        mutating func months() -> [[PhotoGroup]] {
+            if let monthsByYear { return monthsByYear }
+            let months = years.map { PhotoGrouping.groups($0.photos, by: .month) }
+            monthsByYear = months
+            return months
+        }
+    }
+    private var periods: Periods?
+    /// Each tile's shape in All photos, kept with the photos it was worked out from for the same reason.
+    private var tileRatios: (photos: [Photo], values: [CGFloat]) = ([], [])
     /// Locked, the photos that are free to see. A year or month card is open if any of its photos are.
     private var freeIDs: Set<String> = []
     /// Whether a card's photos can be seen: always with the full version, and locked when any of them are free.
     private func isOpen(_ photos: [Photo]) -> Bool { !isLocked || photos.contains { freeIDs.contains($0.id) } }
-    /// The photo a card zooms in to: its first one that can be seen.
-    private func entry(to group: PhotoGroup) -> Photo? { group.photos.first { !isLocked || freeIDs.contains($0.id) } }
+    /// The photo a card zooms in to: its latest one that can be seen, which is its first with newest on top and
+    /// its last with oldest on top. Either way you arrive at the end of the month or year that the grid itself
+    /// opens at, and scroll back through it.
+    private func entry(to group: PhotoGroup) -> Photo? {
+        let canBeSeen = { (photo: Photo) in !self.isLocked || self.freeIDs.contains(photo.id) }
+        return library.oldestFirst ? group.photos.last(where: canBeSeen) : group.photos.first(where: canBeSeen)
+    }
     private var scrollToStartOnLayout = false
     /// True while the zoom between years, months and all photos is animating, so a pinch can't stack zooms.
     private var isZooming = false
@@ -108,8 +143,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// The photo grid and its bar. Shown while the library is still loading too, so a fresh launch goes straight
     /// to the real screen and photos fill in, rather than to a separate loading screen.
     private var isPhotoMode: Bool { permission == nil && library.canBrowse && !library.isKnownEmpty }
-    /// Years and months summarise the whole library. An album is a hand-picked set rather than a timeline,
-    /// so it always shows as all photos, with the other levels shown but disabled in the menu.
     /// Whether the photos shown cover more than one year, or more than one month. Months and Years are only
     /// offered when they'd group something: an album from a single holiday shows all photos, with the other
     /// levels greyed out. Worked out each time the grid rebuilds.
@@ -135,7 +168,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, editObserver, autoplayObserver, deactivateObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, editObserver, autoplayObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -163,13 +196,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         view.addSubview(collection)
         collection.pin(to: view)
         collection.topEdgeEffect.style = .soft
-        masonry.heightRatio = { [weak self] path in
-            // The collection view can ask about the items it last knew of before it's told they've changed.
-            guard let self, self.sections.indices.contains(path.section),
-                  self.sections[path.section].items.indices.contains(path.item),
-                  let photo = self.sections[path.section].items[path.item].photo else { return 1 }
-            return MasonryLayout.tileRatio(width: photo.width, height: photo.height, id: photo.id)
-        }
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         edgeSwipe.edges = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         edgeSwipe.delegate = self
@@ -187,28 +213,17 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         editObserver = NotificationCenter.default.addObserver(forName: PhotoLibrary.photosEdited, object: library, queue: .main) { [weak self] note in
             self?.photosEdited(note.userInfo?[PhotoLibrary.editedIDsKey] as? Set<String> ?? [])
         }
-        // Saved on going inactive rather than to the background: swiping up to the app switcher only makes the
-        // app inactive, and closing it from there may end it without a background notice.
-        deactivateObserver = NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.savePlace()
-        }
-        // Reopen where the person left off, and start reading the library before anything is drawn. Only All
-        // photos near the start can show the first photos read before the rest arrive; anywhere else waits for
-        // every photo, so Years and Months never briefly show just the latest year.
-        let saved = SavedPlace.load()
-        if let level = saved.flatMap({ Timescale(rawValue: $0.level) }) { scale = level }
         // Albums come with the full version.
         if isLocked { library.forgetSelectedAlbum() }
         storeObserver = NotificationCenter.default.addObserver(forName: Store.didChange, object: Store.shared, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.storeChanged() }
         }
-        restoreAnchor = saved?.photoID
         // Opening with access: the photos fill in the same way as when access is first granted.
         if library.canBrowse {
             revealPhotosOnArrival = true
             collection.alpha = 0
         }
-        library.start(progressive: scale == .all && (saved?.index ?? 0) < PhotoLibrary.firstBatch - 50)
+        library.start()
         // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
         autoplayObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.updateMenu()
@@ -241,7 +256,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         guard !hasShownWelcome, library.authorization == .notDetermined, presentedViewController == nil else { return }
         hasShownWelcome = true
         // The welcome fades to the library, with its placeholders and overlay. iOS asks when Continue is tapped.
-        let welcome = Onboarding.make(library: library) { [weak self] in
+        let welcome = Onboarding.make { [weak self] in
             guard let self else { return }
             self.welcomeFinished = true
             self.updateAccessGate()
@@ -312,8 +327,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func revealPhotos() {
         guard view.window != nil else { return }
         revealPhotosOnArrival = false
-        // Settles where the grid opens first (a saved place is applied in layout), so the photos that fill in
-        // are the ones that stay on screen.
+        // Settles where the grid opens first (the start is applied in layout), so the photos that fill in are
+        // the ones that stay on screen.
         view.setNeedsLayout()
         view.layoutIfNeeded()
         collection.layoutIfNeeded()
@@ -388,12 +403,26 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// A photo edited in Photos in a way that keeps its shape, such as with a filter, keeps its tile, so nothing
     /// is rebuilt. A tile on screen asks for its thumbnail again; one off screen does anyway when it next appears.
     private func photosEdited(_ ids: Set<String>) {
-        guard scale == .all else { return }
-        for path in collection.indexPathsForVisibleItems {
-            guard let cell = collection.cellForItem(at: path) as? PhotoCell,
-                  sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
-                  case .photo(let photo) = sections[path.section].items[path.item], ids.contains(photo.id) else { continue }
+        // The glow under a tile is cached by photo, so it's made again from the edited picture.
+        AmbientGlow.photosEdited(ids)
+        for (cell, photo, path) in visibleTiles() where ids.contains(photo.id) {
             cell.photoView.show(photo, library: library, size: thumbnailSize(at: path))
+        }
+    }
+
+    /// The photo tile at `path`, if there is one. The collection view can ask about items it last knew of before
+    /// it's told they've changed, so the path is checked against what's there now.
+    private func tilePhoto(at path: IndexPath) -> Photo? {
+        guard sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
+              case .photo(let photo) = sections[path.section].items[path.item] else { return nil }
+        return photo
+    }
+
+    /// The photo tiles on screen, with their photos. Empty at Years and Months.
+    private func visibleTiles() -> [(cell: PhotoCell, photo: Photo, path: IndexPath)] {
+        collection.indexPathsForVisibleItems.compactMap { path in
+            guard let cell = collection.cellForItem(at: path) as? PhotoCell, let photo = tilePhoto(at: path) else { return nil }
+            return (cell, photo, path)
         }
     }
 
@@ -403,11 +432,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private func refreshTilesAfterResize() {
         tileRefresh?.cancel()
         let refresh = DispatchWorkItem { [weak self] in
-            guard let self, self.scale == .all else { return }
-            for path in self.collection.indexPathsForVisibleItems {
-                guard let cell = self.collection.cellForItem(at: path) as? PhotoCell,
-                      self.sections.indices.contains(path.section), self.sections[path.section].items.indices.contains(path.item),
-                      case .photo(let photo) = self.sections[path.section].items[path.item] else { continue }
+            guard let self else { return }
+            for (cell, photo, path) in self.visibleTiles() {
                 // The photo already showing stays until the sharper one arrives.
                 cell.photoView.show(photo, library: self.library, size: self.thumbnailSize(at: path))
                 cell.endsColumn = self.masonry.columnEnds.contains(path.item)
@@ -441,6 +467,20 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.layoutIfNeeded()
     }
 
+    /// Scrolls so the photo or card holding `id` sits at the bottom of the screen, the same distance up as the
+    /// level's last photo or card when the grid is scrolled to its end; as far as the content allows.
+    private func scrollToBottom(of id: String) {
+        guard let path = path(for: id), let frame = collection.layoutAttributesForItem(at: path)?.frame else { return }
+        var gap = masonry.spacing
+        if scale != .all, let section = sections.indices.last, !sections[section].items.isEmpty,
+           let last = collection.layoutAttributesForItem(at: IndexPath(item: sections[section].items.count - 1, section: section)) {
+            gap = collection.contentSize.height - last.frame.maxY
+        }
+        let bottom = frame.maxY + gap + collection.adjustedContentInset.bottom
+        collection.setContentOffset(clampedOffset(bottom - collection.bounds.height), animated: false)
+        collection.layoutIfNeeded()
+    }
+
     /// How far below the bar a card or photo lands, so it's clear of the bar's soft scroll edge, where content
     /// blurs as it passes underneath. At the start of a level the grid simply sits at the top.
     private static let scrollEdgeClearance: CGFloat = 16
@@ -456,17 +496,21 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Positions a level that's just been zoomed to. Zooming back out, it returns to where that level was,
     /// then scrolls only as far as it takes to bring the card holding `anchor` (the photo at the top of the
     /// screen you came from) fully into view: not at all if you stayed in the month you went into, a little if
-    /// you scrolled into a neighbour. Zooming in, or out to a level with nothing remembered, that card or photo
-    /// goes to the top.
-    private func land(on anchor: String?, returningTo returnOffset: CGPoint?) {
+    /// you scrolled into a neighbour. Zooming out to a level with nothing remembered, that card goes to the top.
+    ///
+    /// Zooming in (`entering`), `anchor` is the latest photo or month of the card entered. It lands at the end
+    /// of the screen the grid opens at: the top with newest on top, to scroll down through the month, and the
+    /// bottom with oldest on top, to scroll up through it.
+    private func land(on anchor: String?, entering: Bool, returningTo returnOffset: CGFloat?) {
         guard let anchor else {
-            if let returnOffset { collection.setContentOffset(clampedOffset(returnOffset.y), animated: false) }
+            if let returnOffset { collection.setContentOffset(clampedOffset(returnOffset), animated: false) }
             return
         }
+        if entering && library.oldestFirst { scrollToBottom(of: anchor); return }
         guard let returnOffset, let path = path(for: anchor),
               let card = collection.layoutAttributesForItem(at: path)?.frame else { scrollToTop(of: anchor); return }
         let insets = collection.adjustedContentInset
-        let offset = clampedOffset(returnOffset.y)
+        let offset = clampedOffset(returnOffset)
         let visibleTop = offset.y + insets.top + Self.scrollEdgeClearance
         let visibleBottom = offset.y + collection.bounds.height - insets.bottom
         if card.minY < visibleTop {
@@ -478,18 +522,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let below = card.maxY + Self.scrollEdgeClearance - visibleBottom
         collection.setContentOffset(clampedOffset(offset.y + max(0, below)), animated: false)
         collection.layoutIfNeeded()
-    }
-
-    /// Saves the level and the photo at the top of the screen for the next launch. At the start of the grid it
-    /// saves no photo, so photos taken in the meantime still appear at the start next time.
-    private func savePlace() {
-        // While the last place is still waiting to be restored, the grid isn't there yet: leaving the app
-        // during launch would otherwise save the start of the grid over it.
-        guard isPhotoMode, !sections.isEmpty, restoreAnchor == nil, restoreOnLayout == nil else { return }
-        let atStart = abs(collection.contentOffset.y - startOffset().y) < 1
-        let anchor = atStart ? nil : visibleAnchor()
-        let index = anchor.flatMap { id in timelinePhotos.firstIndex { $0.id == id } } ?? 0
-        SavedPlace(level: scale.rawValue, photoID: anchor, index: index).save()
     }
 
     /// Where the grid opens: at the newest photos. With newest on top that's the top; with oldest on top it's
@@ -519,8 +551,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         // identifier but needs a tile of its new shape.
         let photos = library.photos
         let changed = photos != lastPhotos
-        // The rest of the library arriving after the first screenful: same photos at the top, more below.
-        let extended = !lastPhotos.isEmpty && photos.count > lastPhotos.count && photos.starts(with: lastPhotos)
+        // The rest of the library arriving after the first screenful: with newest on top, the same photos at the
+        // top and more below. Oldest on top, they arrive above instead, and the grid is put back at its start
+        // or on the photo at the top of the screen like any other change: the masonry grid is built from the
+        // newest photos in that order, so the tiles on screen keep their places.
+        let extended = !library.oldestFirst && !lastPhotos.isEmpty && photos.count > lastPhotos.count && photos.starts(with: lastPhotos)
         if !library.canBrowse {
             // Access was revoked while browsing, so nothing stays open. The first-run screens stay: they're what
             // asks for access.
@@ -563,29 +598,21 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             permission = nil
             // Albums can change without the visible photos changing, so the menu always refreshes.
             if extended {
-                // Oldest on top, the grid's start is its bottom, where the new photos have just been added.
-                let staysAtStart = library.oldestFirst && abs(collection.contentOffset.y - startOffset().y) < 1
                 rebuild(keepingPosition: true)
-                if staysAtStart { collection.setContentOffset(startOffset(), animated: false) }
             } else if changed || sections.isEmpty {
                 // A different set of photos: places saved for zooming back out no longer apply.
-                returnOffsets = [:]
-                enteredAnchors = [:]
-                // On launch, the grid returns to the photo the person left off at. When they've asked for a
-                // different set, it opens at the start. Otherwise the library changed by itself, such as photos
-                // arriving from iCloud, and the grid stays where it is: at the start if it was there, so new
-                // photos show, and elsewhere with the photo at the top of the screen kept exactly in place.
-                let restoring = !startAtStart && restoreAnchor != nil
+                memory = [:]
+                // On launch, or when the person has asked for a different set, the grid opens at the start.
+                // Otherwise the library changed by itself, such as photos arriving from iCloud, and the grid
+                // stays where it is: at the start if it was there, so new photos show, and elsewhere with the
+                // photo at the top of the screen kept exactly in place.
                 let atStart = sections.isEmpty || abs(collection.contentOffset.y - startOffset().y) < 1
-                let place = startAtStart || restoring || atStart ? nil : placeOnScreen()
-                let anchor = startAtStart ? nil : restoreAnchor ?? place?.id
+                let place = startAtStart || atStart ? nil : placeOnScreen()
                 if !library.isLoading { startAtStart = false }
-                rebuild(anchor: anchor, restoring: restoring)
+                rebuild(anchor: place?.id)
                 if let place, let path = path(for: place.id), let frame = collection.layoutAttributesForItem(at: path)?.frame {
                     collection.setContentOffset(clampedOffset(frame.minY - place.top), animated: false)
                 }
-                // Used once photos have arrived, found or not: later updates keep the grid where it is.
-                if !library.photos.isEmpty { restoreAnchor = nil }
                 if revealPhotosOnArrival && !library.photos.isEmpty { revealPhotos() }
             } else {
                 if !library.isLoading { startAtStart = false }
@@ -595,12 +622,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     }
 
     /// Rebuilds the grid from the library. With `keepingPosition`, the grid stays where it is: used when more
-    /// photos arrive below the ones already shown, so nothing on screen moves. With `restoring`, `anchor`
-    /// returns to the top of the screen, where it was when the app was last left.
-    private func rebuild(anchor: String? = nil, keepingPosition: Bool = false, restoring: Bool = false) {
-        // Newest on top by default, as in Instagram or Substack: the grid opens on the latest photos at the top.
-        // Oldest on top is applied by the library's fetch, so years, months and photos all run forwards in time,
-        // and the grid opens at the bottom on the latest photos, as in the Photos app.
+    /// photos arrive below the ones already shown, so nothing on screen moves. With an `anchor` that's in the
+    /// new grid, the caller goes on to put the grid in place around that photo. Otherwise the grid opens at
+    /// its start.
+    private func rebuild(anchor: String? = nil, keepingPosition: Bool = false) {
+        // Oldest on top by default: years, months and photos all run forwards in time, and the grid opens at the
+        // bottom on the latest photos, as in the Photos app. Newest on top opens on the latest photos at the top,
+        // as in Instagram or Substack. The library hands over its photos in the order chosen.
         // Locked, All photos holds just the newest photos. Years and Months still show the whole library, as
         // dimmed cards that offer the full version, so people see what it opens.
         let locked = isLocked
@@ -608,9 +636,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         timelinePhotos = locked ? FreeTier.free(library.photos, oldestFirst: library.oldestFirst) : library.photos
         freeIDs = locked ? Set(timelinePhotos.map(\.id)) : []
         let offset = collection.contentOffset
-        let years = PhotoGrouping.groups(library.photos, by: .year)
+        // Array comparison returns at once when both sides share storage, as they do when nothing has changed.
+        if periods?.photos != library.photos { periods = Periods(library.photos) }
+        let years = periods?.years ?? []
         spansYears = years.count > 1
-        spansMonths = spansYears || (years.first.map { PhotoGrouping.groups($0.photos, by: .month).count > 1 } ?? false)
+        spansMonths = periods?.spansMonths ?? false
         // A level the photos don't span falls back to the next more detailed one: years to months to all. Not
         // while photos are still arriving, when what they span isn't known yet.
         if !library.isLoading {
@@ -619,23 +649,27 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         switch scale {
         case .all:
             sections = [Section(title: "", items: timelinePhotos.map(Item.photo))]
+            if tileRatios.photos != timelinePhotos {
+                tileRatios = (timelinePhotos, timelinePhotos.map { MasonryLayout.tileRatio(width: $0.width, height: $0.height, id: $0.id) })
+            }
+            // Built from the newest photos, which arrive first: see `MasonryLayout.show`.
+            masonry.show(ratios: tileRatios.values, buildingFromEnd: library.oldestFirst)
         case .months:
-            sections = years.map { year in Section(title: year.title, items: PhotoGrouping.groups(year.photos, by: .month).map(Item.period)) }
+            let months = periods?.months() ?? []
+            sections = zip(years, months).map { year, months in Section(title: year.title, items: months.map(Item.period)) }
         case .years:
             sections = [Section(title: "", items: years.map(Item.period))]
         }
+        showsPhotos = scale == .all
         library.stopCaching()
         updateChromeStyle()
-        masonry.photosChanged()
         let target: UICollectionViewLayout = scale == .all ? masonry : layout
         if collection.collectionViewLayout !== target { collection.setCollectionViewLayout(target, animated: false) }
         collection.reloadData()
         collection.collectionViewLayout.invalidateLayout()
         collection.layoutIfNeeded()
         if keepingPosition { collection.contentOffset = offset }
-        else if restoring, let anchor, path(for: anchor) != nil { restoreOnLayout = anchor }
-        else if let anchor, path(for: anchor) != nil { reveal(anchor) }
-        else { scrollToStartOnLayout = true }
+        else if anchor.flatMap(path(for:)) == nil { scrollToStartOnLayout = true }
         view.setNeedsLayout()
         view.layoutIfNeeded()
         updateTitle()
@@ -671,7 +705,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         if isLocked {
             // Refunded, or no longer shared by the family: back to the whole library's newest photos.
             if library.selectedAlbum != nil { startAtStart = true; library.selectAlbum(nil) }
-            rebuild(anchor: visibleAnchor())
+            let anchor = visibleAnchor()
+            rebuild(anchor: anchor)
+            if let anchor { reveal(anchor) }
             return
         }
         openUpGrid()
@@ -682,11 +718,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// with them. A cross-fade, which suits Reduce Motion too.
     private func openUpGrid() {
         guard !isLocked, builtLocked else { return }
-        let anchor = leadingVisiblePath().flatMap { path -> (id: String, top: CGFloat)? in
-            guard case .photo(let photo) = sections[path.section].items[path.item],
-                  let frame = collection.layoutAttributesForItem(at: path)?.frame else { return nil }
-            return (photo.id, frame.minY - collection.contentOffset.y)
-        }
+        // Years and Months show the whole library either way, so only All photos has a place to keep.
+        let anchor = showsPhotos ? placeOnScreen() : nil
         let snapshot = view.window == nil ? nil : collection.snapshotView(afterScreenUpdates: false)
         if let snapshot {
             snapshot.frame = collection.frame
@@ -708,18 +741,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         present(UnlockSheetController(), animated: true)
     }
 
-    /// The navigation bar is clear over the page, like iOS Photos (see `AppDelegate`). In photo mode it also
-    /// hides while scrolling down through photos, as in News.
+    /// The navigation bar is clear over the page, like iOS Photos (see `AppDelegate`), and stays in place while
+    /// scrolling, so the menu is always in reach.
     private func updateChromeStyle() {
         let photoMode = isPhotoMode
-        // The system's own bar minimization (iOS 27): scrolling down through all photos tucks the bar away,
-        // as in News, and scrolling back up restores it. Years and months keep the bar, so the menu stays in
-        // reach while moving between levels. On iOS 26 the bar simply stays.
-        if #available(iOS 27.0, *) {
-            navigationItem.navigationBarMinimization.minimizationBehavior = photoMode && scale == .all ? .onScrollDown : .never
-        }
         updateTitle()
-        // As in Photos, the grid follows the system appearance: white in light mode, black in dark mode.
         collection.contentInset = .init(top: 0, left: 0, bottom: photoMode ? 8 : 28, right: 0)
     }
 
@@ -758,7 +784,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                      attributes: isAvailable(level) ? [] : .disabled,
                      state: scale == level ? .on : .off) { [weak self] _ in
                 guard let self else { return }
-                self.zoom(to: level, anchor: self.visibleAnchor())
+                self.zoom(to: level, anchor: self.anchor(forChoosing: level))
             }
         })
         // One group under a "Show:" heading, so the two switches sit together without a divider between them.
@@ -811,8 +837,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             guard let cell = collection.cellForItem(at: path) as? PhotoCell else { continue }
             // A held tile keeps playing until the finger lifts, even with motion previews off.
             if path == heldPath { if cell.motion.isPlaying { playing += 1 }; continue }
-            guard enabled, sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item),
-                  case .photo(let photo) = sections[path.section].items[path.item], Self.previews(photo),
+            guard enabled, let photo = tilePhoto(at: path), Self.previews(photo),
                   cell.frame.intersects(viewport) else { cell.motion.stop(); continue }
             // A preview with nothing to play, such as one still in iCloud on mobile data, doesn't count towards the
             // limit, so a tile that can play takes its place.
@@ -839,7 +864,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         for case let cell as PhotoCell in collection.visibleCells { cell.motion.stop() }
     }
 
-    /// Hides screenshots and screen recordings from the grid and album list.
     /// Chooses whether the newest or the oldest photos sit at the top of the grid, years and months.
     private func sortMenu() -> UIMenu {
         let options = [(title: "Newest on top", symbol: "arrow.up", oldest: false),
@@ -868,7 +892,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     /// Shows a level; the command's property list is the level's raw value.
     @objc func showTimescale(_ sender: UICommand) {
         guard let raw = sender.propertyList as? Int, let level = Timescale(rawValue: raw) else { return }
-        zoom(to: level, anchor: visibleAnchor())
+        zoom(to: level, anchor: anchor(forChoosing: level))
     }
 
     /// Sets the sort order; the command's property list is whether the oldest photos go on top.
@@ -936,32 +960,52 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         return sections[path.section].items[path.item].photo?.id
     }
 
-    /// Where you are when zooming out: usually the photo at the top of the screen. At the bottom end of a level
+    /// The photo a level opens at when it's chosen from the menu or the keyboard, where no card is picked. Going
+    /// to a more detailed level, that's where you last were in it, or in a level more detailed still, as long as
+    /// the card holding that place is on screen. Otherwise, and going to a coarser level, it's where you are now.
+    private func anchor(forChoosing level: Timescale) -> String? {
+        guard level.rawValue > scale.rawValue else { return currentAnchor() }
+        let onScreen = pathsOnScreen()
+        let remembered = Timescale.allCases.filter { $0.rawValue >= level.rawValue }.compactMap { memory[$0]?.left }
+        let place = remembered.first { place in path(for: place.anchor).map(onScreen.contains) ?? false }
+        return place?.anchor ?? currentAnchor()
+    }
+
+    /// The cards or photos showing below the bar, in order.
+    private func pathsOnScreen() -> [IndexPath] {
+        let visible = visibleArea()
+        return collection.indexPathsForVisibleItems.sorted().filter { path in
+            guard let frame = collection.layoutAttributesForItem(at: path)?.frame else { return false }
+            return collection.convert(frame, to: view).intersects(visible)
+        }
+    }
+
+    /// Where you are in a level: usually the photo at the top of the screen. At the bottom end of a level
     /// that scrolls, the top of the screen isn't where you are: the grid stops there because there's nothing
     /// further, so the cards above the one you're looking at fill the screen. For example, with Oldest on top the
     /// grid opens at the bottom on the latest photos, and entering a small month near the end of the library lands
     /// at the end with other months above it. There, it's the photo you came in at if it's still on screen, and
     /// otherwise the last one on screen.
-    private func zoomOutAnchor() -> String? {
+    ///
+    /// A level that hasn't been scrolled since it was entered is still where you came in. With Oldest on top
+    /// that photo lands at the bottom of the screen, with earlier months above it.
+    private func currentAnchor() -> String? {
         let offset = collection.contentOffset.y
+        let entered = memory[scale]?.enteredAnchor
+        if let entered, let enteredOffset = memory[scale]?.enteredOffset, abs(offset - enteredOffset) < 1,
+           path(for: entered) != nil { return entered }
         let atTop = abs(offset - clampedOffset(-.greatestFiniteMagnitude).y) < 1
         let atBottom = abs(offset - clampedOffset(.greatestFiniteMagnitude).y) < 1
         guard atBottom, !atTop else { return visibleAnchor() }
-        let visible = visibleArea()
-        let onScreen = collection.indexPathsForVisibleItems.sorted().filter { path in
-            guard let frame = collection.layoutAttributesForItem(at: path)?.frame else { return false }
-            return collection.convert(frame, to: view).intersects(visible)
-        }
-        if let entered = enteredAnchors[scale], let path = path(for: entered), onScreen.contains(path) { return entered }
+        let onScreen = pathsOnScreen()
+        if let entered, let path = path(for: entered), onScreen.contains(path) { return entered }
         guard let last = onScreen.last else { return visibleAnchor() }
         return sections[last.section].items[last.item].photo?.id
     }
 
     /// The video or Live Photo at a point in the grid, if there is one there.
     private func motionItem(at point: CGPoint) -> (path: IndexPath, photo: Photo)? {
-        guard let path = collection.indexPathForItem(at: point), sections.indices.contains(path.section),
-              sections[path.section].items.indices.contains(path.item),
-              case .photo(let photo) = sections[path.section].items[path.item], photo.hasMotion else { return nil }
+        guard let path = collection.indexPathForItem(at: point), let photo = tilePhoto(at: path), photo.hasMotion else { return nil }
         return (path, photo)
     }
 
@@ -1127,36 +1171,83 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// Moves between years, months and all photos by zooming into or out of a card, as in Photos.
     ///
+    /// Zooming in, `anchor` is any photo of the card being entered (a tapped card, the one under a pinch, or
+    /// the one at the top of the screen), and the level opens on that card's latest month or photo: just below
+    /// the bar with newest on top, at the bottom of the screen with oldest on top. Zooming out, it's the photo
+    /// at the top of the screen, so the card it belongs to sits at the top: back where you were. Without Full
+    /// Library, zooming in to All photos opens it at the start instead, on the latest photo. Reduce Motion swaps
+    /// levels without the zoom.
+    ///
+    /// Zooming out and back in to the same card is a round trip: the level returns to exactly where it was left.
+    /// That holds for changing level (the menu, the keyboard, a pinch), not for a tap on a card, which asks for
+    /// that month or year and so passes `fromStart` to open on its latest photo.
+    private func zoom(to level: Timescale, anchor: String?, fromStart: Bool = false) {
+        guard level != scale else { return }
+        let zoomingIn = level.rawValue > scale.rawValue
+        let anchor = zoomingIn ? anchor : currentAnchor() ?? anchor
+        var returning: LeftPlace?
+        if zoomingIn {
+            // The same card as was zoomed out to: both photos are found in it on this, coarser, level.
+            if !fromStart, let place = memory[level]?.left, let anchor, let card = path(for: anchor),
+               card == path(for: place.anchor) {
+                returning = place
+            }
+            // Every level entered or passed through starts afresh from here.
+            for passed in Timescale.allCases where passed.rawValue > scale.rawValue && passed.rawValue <= level.rawValue {
+                memory[passed] = nil
+            }
+        } else {
+            if let anchor, let place = placeOnScreen() {
+                memory[scale, default: LevelMemory()].left = LeftPlace(anchor: anchor, item: place.id, top: place.top)
+            }
+            // A level skipped on the way out wasn't where you were.
+            for skipped in Timescale.allCases where skipped.rawValue > level.rawValue && skipped.rawValue < scale.rawValue {
+                memory[skipped] = nil
+            }
+        }
+        // The card entered opens on its latest photo. Locked, All photos holds only the newest photos, so it
+        // opens at its start, on the latest photo (the top with newest on top, the bottom with oldest on top),
+        // whichever card it's entered from.
+        var landing = anchor
+        if let returning {
+            landing = returning.anchor
+        } else if zoomingIn {
+            let card = anchor.flatMap(path(for:)).map { sections[$0.section].items[$0.item] }
+            if level == .all && isLocked { landing = nil }
+            else if case .period(let group)? = card { landing = entry(to: group)?.id ?? anchor }
+        }
+        var returnOffset: CGFloat?
+        if zoomingIn {
+            memory[scale, default: LevelMemory()].returnOffset = collection.contentOffset.y
+            memory[level, default: LevelMemory()].enteredAnchor = landing
+        } else {
+            // Leaving this level, so where it was entered no longer applies.
+            memory[scale]?.enteredAnchor = nil
+            memory[scale]?.enteredOffset = nil
+            returnOffset = memory[level]?.returnOffset
+            memory[level]?.returnOffset = nil
+        }
+        animateLevelChange(zoomingIn: zoomingIn, anchor: anchor) {
+            // Swaps the grid to the new level and puts it in place.
+            scale = level
+            rebuild(anchor: landing)
+            land(on: landing, entering: zoomingIn, returningTo: returnOffset)
+            if let returning { restore(returning) }
+            if zoomingIn { memory[level, default: LevelMemory()].enteredOffset = collection.contentOffset.y }
+        }
+    }
+
+    /// Runs `arrive`, which swaps the grid to another level, inside the zoom between the two.
+    ///
     /// Zooming in, the card you're entering grows to fill the screen while the level inside it settles into
     /// place from the card's size. Zooming out, the whole screen shrinks into the card it belongs to on the
     /// coarser level. The old level is a snapshot and the new level is the live grid; both move by the same
-    /// mapping between the card and the screen, so they stay lined up throughout.
-    ///
-    /// Either way, the new level lands just below the bar, as it does when it opens. Zooming in, `anchor` is
-    /// the first photo of the card being entered (a tapped card, or the one under a pinch), so the level starts
-    /// at that year's first month or that month's first photo. Zooming out, it's the photo at the top of the
-    /// screen, so the card it belongs to sits at the top: back where you were. Without Full Library, zooming in
-    /// to All photos opens it at the start instead, on the latest photo. Reduce Motion swaps levels without the zoom.
-    private func zoom(to level: Timescale, anchor: String?) {
-        guard level != scale else { return }
-        let zoomingIn = level.rawValue > scale.rawValue
-        let anchor = zoomingIn ? anchor : zoomOutAnchor() ?? anchor
-        // Locked, All photos holds only the newest photos, so it opens at its start, on the latest photo (the top
-        // with newest on top, the bottom with oldest on top), whichever card it's entered from.
-        let landing = zoomingIn && level == .all && isLocked ? nil : anchor
-        if zoomingIn {
-            returnOffsets[scale] = collection.contentOffset
-            enteredAnchors[level] = landing
-        } else {
-            // Leaving this level, so where it was entered no longer applies.
-            enteredAnchors[scale] = nil
-        }
-        let returnOffset = zoomingIn ? nil : returnOffsets.removeValue(forKey: level)
+    /// mapping between the card and the screen, so they stay lined up throughout. `anchor` is a photo of that
+    /// card. Reduce Motion swaps levels without the zoom.
+    private func animateLevelChange(zoomingIn: Bool, anchor: String?, arrive: () -> Void) {
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !isZooming,
               let snapshot = collection.snapshotView(afterScreenUpdates: false) else {
-            scale = level
-            rebuild(anchor: landing)
-            land(on: landing, returningTo: returnOffset)
+            arrive()
             return
         }
         let screen = visibleArea()
@@ -1164,9 +1255,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         let cardBefore = zoomingIn ? anchor.flatMap(cardFrame(for:)) : nil
         snapshot.frame = collection.frame
         view.insertSubview(snapshot, aboveSubview: collection)
-        scale = level
-        rebuild(anchor: landing)
-        land(on: landing, returningTo: returnOffset)
+        arrive()
         let cardAfter = zoomingIn ? nil : anchor.flatMap(cardFrame(for:))
 
         // Without a card to follow, zoom about the middle of the screen.
@@ -1196,6 +1285,15 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
+    /// Puts a level back where it was when it was zoomed out of: the same photo or card, the same distance down
+    /// the screen. Measured from that item rather than kept as a scroll position, so it holds if the layout has
+    /// changed in between, as when the phone was turned.
+    private func restore(_ place: LeftPlace) {
+        guard let path = path(for: place.item), let frame = collection.layoutAttributesForItem(at: path)?.frame else { return }
+        collection.setContentOffset(clampedOffset(frame.minY - place.top), animated: false)
+        collection.layoutIfNeeded()
+    }
+
     /// The part of the screen the grid shows, below the navigation bar, in this view's coordinates.
     private func visibleArea() -> CGRect {
         collection.frame.inset(by: UIEdgeInsets(top: collection.adjustedContentInset.top, left: 0,
@@ -1221,7 +1319,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         return CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: x, ty: y)
     }
 
+    /// Where a photo is in the grid: its own tile, or the month or year card that holds it.
     private func path(for id: String) -> IndexPath? {
+        // All photos is one section of `timelinePhotos` in order, and the plain array is much the quicker to search.
+        if showsPhotos { return timelinePhotos.firstIndex { $0.id == id }.map { IndexPath(item: $0, section: 0) } }
         for (section, group) in sections.enumerated() {
             for (item, entry) in group.items.enumerated() {
                 switch entry {
@@ -1285,12 +1386,12 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         case .period(let group):
             // Locked, a card with none of the free photos offers the full version instead of opening.
             guard isOpen(group.photos) else { presentUnlock(); return }
-            // Zoom into this card, starting at its first month or first photo that can be seen.
-            zoom(to: scale == .years ? .months : .all, anchor: entry(to: group)?.id)
-        case .photo(let photo):
+            // Zoom into this card. Any of its photos stands for it: `zoom` picks where in it to open.
+            zoom(to: scale == .years ? .months : .all, anchor: group.photos.first?.id, fromStart: true)
+        case .photo:
             // The tile's thumbnail is already loaded and sharper than PhotoKit's quick first image.
             let thumbnail = (collectionView.cellForItem(at: indexPath) as? PhotoCell)?.photoView.imageView.image
-            let viewer = PhotoViewerController(photos: timelinePhotos, selectedID: photo.id, library: library, placeholder: thumbnail)
+            let viewer = PhotoViewerController(photos: timelinePhotos, index: indexPath.item, library: library, placeholder: thumbnail)
             viewer.onPhotoChanged = { [weak self] id in self?.reveal(id) }
             viewer.onClose = { [weak self] in self?.updateMotionPreviews() }
             // The tile's photo, with its play or Live Photo badge, and its shadow, which the viewer fades back in as
@@ -1376,13 +1477,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     /// The photo tiles among `paths`, with their thumbnail sizes. Year and month cards load their own photos.
     private func thumbnails(at paths: [IndexPath]) -> [(photo: Photo, size: CGSize)] {
-        paths.compactMap { path in
-            guard sections.indices.contains(path.section), sections[path.section].items.indices.contains(path.item) else { return nil }
-            switch sections[path.section].items[path.item] {
-            case .photo(let photo): return (photo, thumbnailSize(at: path))
-            case .period: return nil
-            }
-        }
+        paths.compactMap { path in tilePhoto(at: path).map { ($0, thumbnailSize(at: path)) } }
     }
 
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {

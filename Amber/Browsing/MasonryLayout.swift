@@ -4,19 +4,33 @@ import UIKit
 /// and each tile goes into whichever column is currently shortest. The column ends stay ragged,
 /// so the grid reads as a loose collage rather than rows of squares.
 final class MasonryLayout: UICollectionViewLayout {
-    /// The height-to-width ratio for each item, such as 1.33 for a portrait photo.
-    var heightRatio: (IndexPath) -> CGFloat = { _ in 1 }
     var spacing: CGFloat = 8
 
-    /// Every tile's height ratio, read once for each set of photos, and every tile's frame at the current width.
+    /// Sets what the grid shows. `ratios` is the height-to-width ratio of each tile in order, such as 1.33 for
+    /// a portrait photo: see `tileRatio`. `buildingFromEnd` is which end of them the grid is built from. Tiles
+    /// are placed one at a time, each depending on those before it, so the end that's built from keeps its
+    /// arrangement when photos are added at the other end. That end should be the newest photos, which are read
+    /// first and shown while the rest arrive: the first tile with newest on top, the last with oldest on top.
+    ///
+    /// Call it alongside `reloadData()`. Tiles are placed again only if something here has changed, so going
+    /// back to the same photos costs nothing.
+    func show(ratios: [CGFloat], buildingFromEnd: Bool) {
+        guard ratios != self.ratios || buildingFromEnd != buildsFromEnd else { return }
+        self.ratios = ratios
+        buildsFromEnd = buildingFromEnd
+        needsPlacing = true
+    }
+
     private var ratios: [CGFloat] = []
+    private var buildsFromEnd = false
+    /// Every tile's frame at the current width.
     private var frames: [CGRect] = []
     /// Layout attributes for the tiles the collection view has asked about, by item: the few on screen, out of
     /// what can be tens of thousands of tiles.
     private var attributes: [Int: UICollectionViewLayoutAttributes] = [:]
     private var contentHeight: CGFloat = 0
     private var tallestItem: CGFloat = 0
-    /// The items that end a column, with nothing below them: the last one placed in each.
+    /// The items that end a column, with nothing below them.
     private(set) var columnEnds: Set<Int> = []
 
     /// A tile's height ratio: the photo's own shape, nudged taller or shorter by a variation picked from
@@ -53,6 +67,21 @@ final class MasonryLayout: UICollectionViewLayout {
         }
     }
 
+    /// The same grid built from the last photo instead of the first: the tiles are placed in reverse order, then
+    /// the whole grid is turned upside down and left to right. The last photo sits at the bottom right with the
+    /// one before it to its left, the bottom edge is flush and the top is ragged. However many photos come
+    /// before them, the last ones keep the same arrangement, measured from the bottom. Frames come out in the
+    /// photos' order, and their `maxY` never decreases.
+    static func framesFromEnd(ratios: [CGFloat], width: CGFloat, columns: Int, spacing: CGFloat) -> [CGRect] {
+        // The composed layouts for a few photos read top to bottom either way.
+        if ratios.count <= 3 { return frames(ratios: ratios, width: width, columns: columns, spacing: spacing) }
+        let placed = frames(ratios: ratios.reversed(), width: width, columns: columns, spacing: spacing)
+        let height = (placed.map(\.maxY).max() ?? 0) + spacing
+        return placed.reversed().map { frame in
+            CGRect(x: width - frame.maxX, y: height - frame.maxY, width: frame.width, height: frame.height)
+        }
+    }
+
     /// One to three photos, laid out to fill the width: one photo on its own; two side by side, the same
     /// size; three as one wide photo over a matching pair. Photos are cropped to fit their tiles.
     static func smallFrames(ratios: [CGFloat], width: CGFloat, spacing: CGFloat) -> [CGRect] {
@@ -85,43 +114,37 @@ final class MasonryLayout: UICollectionViewLayout {
         }
     }
 
-    /// Whether the photos have changed since the tiles were last placed.
-    private var dataChanged = true
+    /// Whether what's shown has changed since the tiles were last placed.
+    private var needsPlacing = true
     /// The width the tiles were last placed for.
     private var placedFor: CGFloat = -1
-
-    override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
-        super.invalidateLayout(with: context)
-        if context.invalidateDataSourceCounts { dataChanged = true }
-    }
-
-    /// Call when the photos change. The collection view reports a reload only to the layout it's using at the
-    /// time, so photos that change while Years or Months is showing would otherwise leave this layout holding
-    /// the tiles of the photos it last showed.
-    func photosChanged() { dataChanged = true }
+    /// Whether `frames` is in order of the tiles' bottom edges rather than their tops.
+    private var sortedByBottom = false
 
     /// Places every tile, but only when the photos or the width have changed. The tiles span the collection view's
     /// whole width, ignoring the safe area at its sides, so the grid runs edge to edge as it does in Photos: under
     /// the Dynamic Island of an iPhone in landscape and under iPhone Duo's vertical status bar. The collection
-    /// view also asks for a new layout whenever its insets change, which happens on every frame while the
-    /// navigation bar tucks away or comes back; placing every tile again each time made scrolling judder.
+    /// view also asks for a new layout whenever its insets change, which moves no tile, so there's nothing to
+    /// place again then.
     override func prepare() {
         super.prepare()
         guard let collectionView, collectionView.numberOfSections > 0 else {
-            ratios = []; frames = []; attributes = [:]
-            contentHeight = 0; tallestItem = 0; columnEnds = []; dataChanged = true
+            frames = []; attributes = [:]
+            contentHeight = 0; tallestItem = 0; columnEnds = []; needsPlacing = true
             return
         }
         let width = collectionView.bounds.width
         let count = collectionView.numberOfItems(inSection: 0)
-        guard dataChanged || width != placedFor || count != frames.count else { return }
-        // The ratios depend only on the photos, so a new width reuses them.
-        if dataChanged || count != ratios.count {
-            ratios = (0..<count).map { heightRatio(IndexPath(item: $0, section: 0)) }
-        }
-        dataChanged = false
+        guard needsPlacing || width != placedFor || count != frames.count else { return }
+        needsPlacing = false
         placedFor = width
-        frames = Self.frames(ratios: ratios, width: width, columns: Self.columns(for: width), spacing: spacing)
+        // One ratio for each item. They're set together, so the counts match; were they ever not to, a tile
+        // without a ratio is square rather than a crash.
+        let ratios = ratios.count == count ? ratios : (0..<count).map { $0 < ratios.count ? ratios[$0] : 1 }
+        let columns = Self.columns(for: width)
+        frames = buildsFromEnd ? Self.framesFromEnd(ratios: ratios, width: width, columns: columns, spacing: spacing)
+            : Self.frames(ratios: ratios, width: width, columns: columns, spacing: spacing)
+        sortedByBottom = buildsFromEnd && ratios.count > 3
         attributes = [:]
         tallestItem = frames.map(\.height).max() ?? 0
         contentHeight = (frames.map(\.maxY).max() ?? 0) + spacing
@@ -136,11 +159,15 @@ final class MasonryLayout: UICollectionViewLayout {
         return made
     }
 
-    /// The indices of `frames` that end a column: in each column, by its left edge, the last one placed.
+    /// The indices of `frames` that end a column: in each column, by its left edge, the one reaching lowest.
     static func columnEnds(_ frames: [CGRect]) -> Set<Int> {
-        var last: [CGFloat: Int] = [:]
-        for (index, frame) in frames.enumerated() { last[frame.minX.rounded()] = index }
-        return Set(last.values)
+        var lowest: [CGFloat: Int] = [:]
+        for (index, frame) in frames.enumerated() {
+            let column = frame.minX.rounded()
+            if let current = lowest[column], frames[current].maxY >= frame.maxY { continue }
+            lowest[column] = index
+        }
+        return Set(lowest.values)
     }
 
     override var collectionViewContentSize: CGSize {
@@ -148,17 +175,21 @@ final class MasonryLayout: UICollectionViewLayout {
     }
 
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
-        // Tiles are placed top-down, so their tops are sorted. A binary search skips everything that ends
-        // above the rect: no tile starting more than one tile-height above it can reach into it.
+        // Built from the first photo, the tiles' tops are in order; built from the last, their bottoms are.
+        // Either way a binary search skips to the first tile that could reach into the rect, and the scan stops
+        // at the first that's past it. A tile is at most `tallestItem` high, which bounds how far its other
+        // edge can be from the one that's in order.
+        let edge: (CGRect) -> CGFloat = sortedByBottom ? { $0.maxY } : { $0.minY }
+        let first = sortedByBottom ? rect.minY : rect.minY - tallestItem
+        let last = sortedByBottom ? rect.maxY + tallestItem : rect.maxY
         var low = 0, high = frames.count
-        let earliestTop = rect.minY - tallestItem
         while low < high {
             let middle = (low + high) / 2
-            if frames[middle].minY < earliestTop { low = middle + 1 } else { high = middle }
+            if edge(frames[middle]) < first { low = middle + 1 } else { high = middle }
         }
         var visible: [UICollectionViewLayoutAttributes] = []
         for item in low..<frames.count {
-            if frames[item].minY > rect.maxY { break }
+            if edge(frames[item]) > last { break }
             if frames[item].intersects(rect) { visible.append(attributes(at: item)) }
         }
         return visible

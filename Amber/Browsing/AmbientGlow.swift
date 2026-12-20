@@ -50,7 +50,13 @@ enum AmbientGlow {
     }
     private static let fadeIn: TimeInterval = 0.25
 
-    /// Forgets every glow made so far, after the values they were made with change.
+    /// How many times each photo has been edited while the app has been open. Part of a tile's cache key, so a
+    /// photo edited in Photos gets a glow made from its new picture rather than the cached one.
+    @MainActor private static var edits: [String: Int] = [:]
+    @MainActor static func photosEdited(_ ids: Set<String>) { for id in ids { edits[id, default: 0] += 1 } }
+    /// The cache key for a photo's own glow.
+    @MainActor static func key(for id: String) -> String { edits[id].map { "\(id)@\($0)" } ?? id }
+
     /// Makes the glow for `pieces` laid out in a card or tile of `size` points, then calls back on the main
     /// thread. `key` names what's shown, so a glow is only made once.
     @MainActor static func make(key: String, size: CGSize, pieces: [Piece], completion: @escaping @MainActor (UIImage?) -> Void) {

@@ -16,7 +16,6 @@ enum Motion {
 
 enum Palette {
     static let ink = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.94, alpha: 1) : UIColor(red: 0.15, green: 0.22, blue: 0.19, alpha: 1) }
-    static let secondary = UIColor.secondaryLabel
     /// Behind a photo still loading: a faint fill, so a tile arriving late fades in rather than flashing grey.
     static let placeholder = UIColor.tertiarySystemFill
     /// A deep amber for when the reader has turned on Increase Contrast: dark enough for white text on it to pass

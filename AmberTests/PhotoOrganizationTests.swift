@@ -169,6 +169,36 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(FreeTier.free(Array(newestFirst.prefix(10)), oldestFirst: false).count, 10)
     }
 
+    /// Oldest on top, the newest photos are at the end and are shown before the older ones have been read.
+    func testGridBuiltFromTheEndKeepsItsLastTilesAsEarlierOnesAreAdded() {
+        let ratios = (0..<400).map { [0.66, 1, 1.33, 1.6, 0.75, 1.15, 0.9][$0 % 7] as CGFloat }
+        for width: CGFloat in [402, 834, 1194] {
+            let columns = MasonryLayout.columns(for: width)
+            let all = MasonryLayout.framesFromEnd(ratios: ratios, width: width, columns: columns, spacing: 8)
+            XCTAssertEqual(all.count, ratios.count)
+            XCTAssertEqual(all.map(\.maxY), all.map(\.maxY).sorted(), "Bottom edges come out in order, for finding the tiles on screen.")
+            for (index, frame) in all.enumerated() {
+                XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                XCTAssertLessThanOrEqual(frame.maxX, width + 0.01)
+                XCTAssertGreaterThanOrEqual(frame.minY, 8)
+                XCTAssertEqual(frame.height, (frame.width * ratios[index]).rounded(), "Tiles keep their height ratio.")
+            }
+            // The last 150 on their own, as when they're the first batch read, measured from the bottom edge.
+            let tail = MasonryLayout.framesFromEnd(ratios: Array(ratios.suffix(150)), width: width, columns: columns, spacing: 8)
+            let allBottom = all.map(\.maxY).max()!, tailBottom = tail.map(\.maxY).max()!
+            for (frame, whole) in zip(tail, all.suffix(150)) {
+                XCTAssertEqual(frame.minX, whole.minX, accuracy: 0.01)
+                XCTAssertEqual(tailBottom - frame.maxY, allBottom - whole.maxY, accuracy: 0.01, "A tile keeps its distance from the bottom.")
+            }
+            XCTAssertEqual(all.last!.maxX, width - 8, accuracy: 0.01, "The newest photo sits bottom right.")
+            XCTAssertEqual(MasonryLayout.columnEnds(all).count, columns)
+            XCTAssertTrue(MasonryLayout.columnEnds(all).contains(ratios.count - 1), "The newest photo ends its column.")
+        }
+        // A few photos keep their composed layout.
+        XCTAssertEqual(MasonryLayout.framesFromEnd(ratios: [1, 1.2, 0.8], width: 402, columns: 2, spacing: 8),
+                       MasonryLayout.frames(ratios: [1, 1.2, 0.8], width: 402, columns: 2, spacing: 8))
+    }
+
     func testTheLastTileInEachColumnEndsIt() {
         let frames = MasonryLayout.frames(ratios: [1, 1.5, 1, 1, 1.2, 0.8], width: 390, columns: 2, spacing: 8)
         let ends = MasonryLayout.columnEnds(frames)

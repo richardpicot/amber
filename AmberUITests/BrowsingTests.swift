@@ -7,9 +7,9 @@ final class BrowsingTests: XCTestCase {
     ///   browsing tests, which need years of photos, don't go through the App Store.
     private func launch(unlocked: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        // Start from the whole library at All photos, whatever album, level or position an earlier run left.
+        // Start from the whole library, newest on top, whatever album or order an earlier run left.
         // A launch argument overrides the saved UserDefaults value for this launch only.
-        app.launchArguments += ["-selectedAlbumID", "", "-savedPlace", "", "-oldestFirst", "NO", "-AmberUnlocked", unlocked ? "YES" : "NO"]
+        app.launchArguments += ["-selectedAlbumID", "", "-oldestFirst", "NO", "-AmberUnlocked", unlocked ? "YES" : "NO"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fullAccess = springboard.buttons["Allow Full Access"]

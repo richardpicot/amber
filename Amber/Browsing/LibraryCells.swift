@@ -257,7 +257,7 @@ final class PhotoCell: PressableCell {
         guard size.width > 0, size.height > 0, size == bounds.size else { glowSize = .zero; setNeedsLayout(); return }
         glowSize = size
         var cached = true
-        AmbientGlow.make(key: id, size: size, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
+        AmbientGlow.make(key: AmbientGlow.key(for: id), size: size, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
             // Dropped if the cell has since moved to another photo or size.
             guard let self, self.photoView.representedID == id, self.glowSize == size else { return }
             AmbientGlow.show(glow, in: self.glow, fading: !cached)

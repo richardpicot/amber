@@ -35,11 +35,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     // its tile, follows the finger when dragged, and shrinks back into its tile on close.
     /// The plain background behind the photos. It fades as a photo is dragged, showing the grid underneath.
     private let backdrop = UIView()
-    /// The download ring. It fades out as soon as a drag starts, and the bar buttons hide.
+    /// The download ring. It fades out as soon as a drag starts, and the bar buttons with it.
     private let chrome = PassthroughView()
-    /// How much the download ring shows, from 0 while opening, dragging or closing to 1. The bar buttons show only
-    /// at 1, and not while tapped away. They're shown and hidden with the navigation controller rather than faded:
-    /// on iPhone Duo the system draws them in the vertical bar, outside the navigation bar's own view.
+    /// How much the download ring shows, from 0 while opening, dragging or closing to 1. The bar buttons show
+    /// only at 1, and not while tapped away.
     private var chromeAlpha: CGFloat = 0 {
         didSet { applyChromeAlpha() }
     }
@@ -57,9 +56,10 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     private weak var draggedSource: UIView?
     private weak var draggedShadow: UIView?
 
-    init(photos: [Photo], selectedID: String, library: PhotoLibrary, placeholder: UIImage? = nil) {
+    /// Opens on the photo at `index` of `photos`.
+    init(photos: [Photo], index: Int, library: PhotoLibrary, placeholder: UIImage? = nil) {
         precondition(!photos.isEmpty)
-        self.photos = photos; self.currentIndex = photos.firstIndex(where: { $0.id == selectedID }) ?? 0; self.library = library
+        self.photos = photos; self.currentIndex = min(max(index, 0), photos.count - 1); self.library = library
         self.placeholder = placeholder
         self.openingImage = placeholder
         super.init(nibName: nil, bundle: nil)
@@ -107,6 +107,9 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         sound = UIBarButtonItem(image: UIImage(systemName: "speaker.slash.fill"),
                                 primaryAction: UIAction { [weak self] _ in self?.toggleSound() })
         sound.accessibilityIdentifier = "videoSound"
+        // Hidden until the photo has opened.
+        back.isHidden = true
+        sound.isHidden = true
         navigationItem.leftBarButtonItem = back
         navigationItem.rightBarButtonItem = sound
         // No bar background: only the glass buttons show over the photo.
@@ -174,12 +177,20 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         }
     }
 
+    /// The bar buttons are hidden one by one rather than with the bar, which
+    /// `setNavigationBarHidden(_:animated:)` slides in and out of the top of the screen. The system fades a
+    /// button in place as it's hidden or shown, wherever it draws it: the navigation bar, or iPhone Duo's
+    /// vertical bar. The bar's own `alpha` can't be used for this, as UIKit sets it back.
     private func applyChromeAlpha() {
         chrome.alpha = chromeAlpha
-        let hideBar = controlsHidden || chromeAlpha < 1
-        guard let navigationController, navigationController.isNavigationBarHidden != hideBar else { return }
-        navigationController.setNavigationBarHidden(hideBar, animated: view.window != nil)
+        guard isViewLoaded else { return }
+        if back.isHidden != barButtonsHidden { back.isHidden = barButtonsHidden }
+        let soundHidden = barButtonsHidden || !currentPhoto.isVideo
+        if sound.isHidden != soundHidden { sound.isHidden = soundHidden }
     }
+
+    /// The bar buttons show only with the photo settled in place, and not while tapped away.
+    private var barButtonsHidden: Bool { controlsHidden || chromeAlpha < 1 }
 
     /// Hides the bar buttons once, after a video has played for a few seconds, so it doesn't sit over the
     /// picture. Cancelled by tapping, moving to another photo or closing; changing the sound restarts it.
@@ -387,7 +398,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     }
 
     private func updateSound() {
-        sound.isHidden = !currentPhoto.isVideo
+        sound.isHidden = barButtonsHidden || !currentPhoto.isVideo
         sound.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill")
         sound.accessibilityLabel = VideoSound.isOn ? "Mute" : "Unmute"
         VideoSound.route(audible: currentPhoto.isVideo && VideoSound.isOn)

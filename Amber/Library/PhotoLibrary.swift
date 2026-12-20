@@ -51,9 +51,14 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     /// chooses to show them; remembered between launches.
     private(set) var excludesScreenCaptures = UserDefaults.standard.object(forKey: PhotoLibrary.excludesScreenCapturesKey) as? Bool ?? true
     private static let excludesScreenCapturesKey = "excludeScreenshots"
-    /// Newest first unless the person chooses oldest first. Applied in the fetch itself, so the first photos
-    /// to load are the ones at the top of the grid. Remembered between launches.
-    private(set) var oldestFirst = UserDefaults.standard.bool(forKey: PhotoLibrary.oldestFirstKey)
+    /// Oldest first, as in the Photos app, unless the person chooses newest first. Remembered between launches.
+    private(set) var oldestFirst: Bool = {
+        // The registered value stands in until one is saved. `bool(forKey:)` is used rather than
+        // `object(forKey:) as? Bool` so a launch argument such as `-oldestFirst NO`, which arrives as text, is
+        // still read: the UI tests rely on it.
+        UserDefaults.standard.register(defaults: [PhotoLibrary.oldestFirstKey: true])
+        return UserDefaults.standard.bool(forKey: PhotoLibrary.oldestFirstKey)
+    }()
     private static let oldestFirstKey = "oldestFirst"
     /// How many photos to hand over before the rest: comfortably more than a screenful, so the grid can
     /// appear straight away while the remainder of a large library is read in the background.
@@ -63,8 +68,6 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var isLoading = false
     /// Whether a read of the library has finished since access was granted.
     private(set) var hasLoaded = false
-    /// Whether the first read may hand over a first screenful before the rest. Set by `start(progressive:)`.
-    private var firstLoadIsProgressive = true
     private let manager = PHCachingImageManager()
     private var assets: [String: PHAsset] = [:]
     private let fetchQueue = DispatchQueue(label: "com.richardpicot.amber.photos", qos: .userInitiated)
@@ -80,7 +83,6 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         var collection: PHAssetCollection?
         let generation: Int
         let excluding: Bool
-        let ascending: Bool
     }
     // These four are only used on `fetchQueue`, which runs one thing at a time, so they need no lock.
     private var source: Source?
@@ -114,24 +116,17 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private var isObserving = false
 
     /// Starts the first read of the library, called as the first screen loads so photos are on their way
-    /// before anything is drawn. With `progressive`, the first screenful is handed over before the rest;
-    /// pass `false` when the screen will open somewhere that needs every photo, such as Years, Months or a
-    /// position deep in the library. Does nothing without access, or once a read has started.
-    func start(progressive: Bool) {
+    /// before anything is drawn. Does nothing without access, or once a read has started.
+    func start() {
         dispatchPrecondition(condition: .onQueue(.main))
-        firstLoadIsProgressive = progressive
         if canBrowse && !hasLoaded && !isLoading { reload() }
     }
 
-    /// Shows iOS's photo access prompt. `completion` runs on the main thread once the person has answered, or
-    /// straight away if they already have.
-    func requestAccess(completion: (() -> Void)? = nil) {
+    /// Shows iOS's photo access prompt, or does nothing visible if the person has already answered it.
+    func requestAccess() {
         // PhotoKit has no read-only access level. Read-only is enforced by this app's API and UI.
         PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.refreshAuthorization()
-                completion?()
-            }
+            DispatchQueue.main.async { self?.refreshAuthorization() }
         }
     }
 
@@ -251,9 +246,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                 guard source.generation == self.generation else { return }
                 // An album left with nothing to show falls back to the whole library.
                 if source.collection != nil && read.photos.isEmpty { self.reload(); return }
-                // The fetch is in the order asked for at the time. `setOldestFirst` may have turned the photos
-                // round since, without reading them again.
-                let photos = source.ascending == self.oldestFirst ? read.photos : read.photos.reversed()
+                let photos = self.oldestFirst ? read.photos.reversed() : read.photos
                 let changed = photos != self.photos || read.hidden != self.hiddenScreenCaptureCount
                 self.photos = photos
                 self.assets = read.assets
@@ -337,15 +330,16 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     /// yet, the first screenful of photos is handed over before the rest so the grid appears straight away.
     /// Later loads replace the photos in one go: handing over a first batch then would briefly shrink what's
     /// on screen, such as years collapsing to just the latest. `isLoading` stays true until every photo arrives.
+    ///
+    /// The fetch is always newest first, whichever order is shown, because the grid opens on the newest photos
+    /// in both: they're the first batch. Oldest on top turns each batch round once it's read.
     private func reload() {
         generation += 1
-        // With oldest on top the grid opens at the bottom, on the newest photos, which the fetch reaches last,
-        // so a first batch from the top wouldn't be on screen. That order loads in one go instead.
-        let progressive = photos.isEmpty && !oldestFirst && firstLoadIsProgressive
+        let progressive = photos.isEmpty
         let requestGeneration = generation
         let albumID = selectedAlbumID
         let excluding = excludesScreenCaptures
-        let ascending = oldestFirst
+        let oldestFirst = self.oldestFirst
         isLoading = true
         notify()
         fetchQueue.async { [weak self] in
@@ -356,11 +350,12 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             }
             let album = collection.map { PhotoAlbum(id: $0.localIdentifier, title: $0.localizedTitle ?? "Untitled album") }
             let options = Self.mediaOptions()
-            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: ascending)]
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             let result = collection.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
             // Changes that arrive during the read wait on this queue behind it, then are checked against this.
-            self.source = Source(result: result, collection: collection, generation: requestGeneration, excluding: excluding, ascending: ascending)
+            self.source = Source(result: result, collection: collection, generation: requestGeneration, excluding: excluding)
             let read = Self.read(result, excluding: excluding, firstBatch: !progressive ? nil : { firstPhotos, firstAssets in
+                let firstPhotos = oldestFirst ? firstPhotos.reversed() : firstPhotos
                 DispatchQueue.main.async {
                     guard requestGeneration == self.generation else { return }
                     self.photos = firstPhotos
@@ -369,16 +364,17 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
                     self.notify()
                 }
             })
+            let photos = oldestFirst ? read.photos.reversed() : read.photos
             DispatchQueue.main.async {
                 guard requestGeneration == self.generation else { return }
                 // A deleted album, or one left with nothing to show, falls back to the whole library.
-                if albumID != nil && (collection == nil || read.photos.isEmpty) {
+                if albumID != nil && (collection == nil || photos.isEmpty) {
                     self.selectedAlbumID = nil
                     UserDefaults.standard.removeObject(forKey: Self.selectedAlbumKey)
                     self.reload()
                     return
                 }
-                self.photos = read.photos
+                self.photos = photos
                 self.assets = read.assets
                 self.hiddenScreenCaptureCount = read.hidden
                 self.selectedAlbum = album
@@ -392,7 +388,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     private static func photo(for asset: PHAsset) -> Photo {
-        Photo(id: asset.localIdentifier, date: asset.creationDate, width: asset.pixelWidth, height: asset.pixelHeight,
+        // PhotoKit's identifier is an `NSString`, which Swift wraps rather than copies, and hashing, comparing and
+        // reading a wrapped string is several times slower than a native one. The grid does all three for every
+        // photo on the main thread, so a native copy is made here, once, on the fetch queue. Both compare and
+        // hash the same, so PhotoKit's own identifiers still find these.
+        Photo(id: String(decoding: asset.localIdentifier.utf8, as: UTF8.self), date: asset.creationDate, width: asset.pixelWidth, height: asset.pixelHeight,
               duration: asset.mediaType == .video ? asset.duration : nil, isLive: asset.mediaSubtypes.contains(.photoLive))
     }
 
@@ -407,8 +407,9 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             // Filtered here rather than in the fetch predicate: this loop already visits every asset,
             // and it can count what it hides for the empty screen.
             if excluding && isScreenCapture(asset.mediaSubtypes) { hidden += 1; return }
-            photos.append(photo(for: asset))
-            assets[asset.localIdentifier] = asset
+            let photo = photo(for: asset)
+            photos.append(photo)
+            assets[photo.id] = asset
             if photos.count == Self.firstBatch { firstBatch?(photos, assets) }
         }
         return (photos, assets, hidden)
@@ -637,7 +638,11 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
-    func stopCaching() { manager.stopCachingImagesForAllAssets() }
+    /// Stops preparing every image, the viewer's neighbouring photos included, which start again on its next move.
+    func stopCaching() {
+        manager.stopCachingImagesForAllAssets()
+        viewerPreheat = nil
+    }
     private func notify() { NotificationCenter.default.post(name: Self.didChange, object: self) }
     private func notify(edited: Set<String>) {
         guard !edited.isEmpty else { return }

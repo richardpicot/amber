@@ -4,7 +4,7 @@ import UIKit
 /// photo access yet, then fades to the library, where an overlay explains the request and iOS asks (see
 /// `PhotoAccessGate`).
 enum Onboarding {
-    static func make(library: PhotoLibrary, onFinish: @escaping () -> Void) -> UIViewController {
+    static func make(onFinish: @escaping () -> Void) -> UIViewController {
         let navigation = OnboardingFlow(rootViewController: WelcomeViewController(onFinish: onFinish))
         // Over the library rather than replacing it, so the library is there to be uncovered as the welcome leaves.
         navigation.modalPresentationStyle = .overFullScreen
