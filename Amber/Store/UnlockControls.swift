@@ -14,8 +14,12 @@ final class UnlockControls: UIStackView {
     private let status = label(font: Typeface.rounded(.footnote), color: .secondaryLabel)
     private var restore: UIButton!
     private var observer: NSObjectProtocol?
-    /// Something is in progress here: a purchase or a restore.
-    private var isBusy = false { didSet { update() } }
+    /// Hold each button at its current height while it spins: a spinner and a title differ in height.
+    private lazy var buyHeight = buy.heightAnchor.constraint(equalToConstant: 0)
+    private lazy var restoreHeight = restore.heightAnchor.constraint(equalToConstant: 0)
+    private enum Activity { case purchase, restore }
+    /// What's in progress here, if anything. Its button shows a spinner in place of its title.
+    private var activity: Activity? { didSet { update() } }
     /// A message from the last attempt, such as nothing being found to restore. Cleared on the next attempt.
     private var message: String? { didSet { update() } }
 
@@ -85,12 +89,13 @@ final class UnlockControls: UIStackView {
             configuration?.title = FreeTier.Copy.unlock(price: store.product?.displayPrice)
             configuration?.image = nil
         }
-        configuration?.showsActivityIndicator = isBusy && !unlocked
         buy.configuration = configuration
+        setSpinning(activity == .purchase && !unlocked, on: buy, title: configuration?.title, height: buyHeight)
+        setSpinning(activity == .restore && !unlocked, on: restore, title: FreeTier.Copy.restore, height: restoreHeight)
         // Kept enabled once unlocked, so the thank-you reads at full strength, but it does nothing then.
-        buy.isEnabled = unlocked || (!isBusy && store.canMakePayments)
+        buy.isEnabled = unlocked || (activity == nil && store.canMakePayments)
         buy.isUserInteractionEnabled = !unlocked
-        restore.isEnabled = !isBusy && !unlocked
+        restore.isEnabled = activity == nil && !unlocked
         restore.isHidden = unlocked
         let text = !store.canMakePayments && !unlocked ? FreeTier.Copy.paymentsOff
             : store.isPending && !unlocked ? FreeTier.Copy.pending
@@ -102,12 +107,24 @@ final class UnlockControls: UIStackView {
         }
     }
 
+    /// Swaps a button's title for a spinner, or back. The button keeps its height, so nothing around it moves,
+    /// and VoiceOver still reads the title.
+    private func setSpinning(_ spinning: Bool, on button: UIButton, title: String?, height: NSLayoutConstraint) {
+        if spinning != height.isActive {
+            height.constant = button.bounds.height
+            height.isActive = spinning
+        }
+        button.configuration?.title = spinning ? nil : title
+        button.configuration?.showsActivityIndicator = spinning
+        button.accessibilityLabel = spinning ? title : nil
+    }
+
     private func purchase() {
-        guard let scene = window?.windowScene, !isBusy else { return }
+        guard let scene = window?.windowScene, activity == nil else { return }
         message = nil
-        isBusy = true
+        activity = .purchase
         Task {
-            defer { isBusy = false }
+            defer { activity = nil }
             do {
                 if try await Store.shared.purchase(confirmIn: scene) == .unlocked { finish() }
             } catch {
@@ -117,11 +134,11 @@ final class UnlockControls: UIStackView {
     }
 
     private func restorePurchase() {
-        guard !isBusy else { return }
+        guard activity == nil else { return }
         message = nil
-        isBusy = true
+        activity = .restore
         Task {
-            defer { isBusy = false }
+            defer { activity = nil }
             do {
                 if try await Store.shared.restore() { finish() } else { message = FreeTier.Copy.nothingToRestore }
             } catch {
