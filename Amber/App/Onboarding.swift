@@ -212,12 +212,13 @@ final class WelcomeViewController: OnboardingPage {
     private let icon = GemView(width: 96)
     private var hasAppeared = false
     /// The entrance, in order: each part's start, spring, fade and how far it rises, plus a starting scale.
-    /// Unhurried, as it's seen once: after a short beat the gem grows into place without bouncing, and as it settles
-    /// the title, description and button drift up after it. The gaps between them shrink (0.45s, 0.15s, 0.12s) so
-    /// they read as one slow wave rather than a queue, and every part is tappable as soon as it shows.
+    /// Unhurried, as it's seen once. The first beat lets the launch screen finish clearing, so the gem has the page
+    /// to itself. It fades in well before it stops growing, so the growth is seen, and it doesn't bounce. The title
+    /// and description follow as a pair once it has nearly settled, and the button comes last, after a longer gap,
+    /// as the next step rather than more to read. Every part is tappable as soon as it shows.
     private var entrance: [(view: UIView, delay: TimeInterval, duration: TimeInterval, bounce: CGFloat, fade: TimeInterval, rise: CGFloat, scale: CGFloat)] = []
     /// When the gem has settled, and the sun's glow can play.
-    private static let gemLands: TimeInterval = 0.75
+    private static let gemLands: TimeInterval = 1.3
 
     init(onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -257,10 +258,10 @@ final class WelcomeViewController: OnboardingPage {
         footer.addArrangedSubview(start)
 
         entrance = [
-            (icon, 0.15, 0.9, 0, 0.5, 6, 0.85),
-            (title, 0.6, 0.85, 0, 0.6, 16, 1),
-            (description, 0.75, 0.85, 0, 0.6, 12, 1),
-            (start, 0.87, 0.85, 0, 0.6, 8, 1),
+            (icon, 0.4, 1.5, 0, 0.6, 10, 0.78),
+            (title, 1.15, 1.2, 0, 0.8, 14, 1),
+            (description, 1.33, 1.2, 0, 0.8, 12, 1),
+            (start, 1.7, 1.2, 0, 0.8, 8, 1),
         ]
         // Hidden until the entrance plays, so nothing shows in its final place first.
         for part in entrance { part.view.alpha = 0 }
