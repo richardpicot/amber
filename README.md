@@ -56,7 +56,7 @@ sh scripts/check_read_only.sh
 
 Unit tests cover year/month boundaries, unknown dates, masonry and bento layouts, tile ratios, screen-capture detection, the free photos, and the purchase with a local StoreKit session. UI tests require a simulator with photo access and photos spanning more than one year.
 
-`scripts/prepare_simulator_photos.swift` creates 72 dated copies of Apple's stock simulator photos in a supplied output folder. It is a test-only helper, excluded from the app. Import the generated copies into a dedicated simulator with `xcrun simctl addmedia`, then grant `photos` permission to `com.richardpicot.amber`. Do not use a personal library for fixture preparation.
+`scripts/prepare_simulator_photos.swift` creates 72 dated copies of Apple's stock simulator photos in a supplied output folder. It is a test-only helper, excluded from the app. Import the generated copies into a dedicated simulator with `xcrun simctl addmedia`, then grant `photos` permission to `co.richardp.amber`. Do not use a personal library for fixture preparation.
 
 ```sh
 xcodebuild -project Amber.xcodeproj -scheme Amber \

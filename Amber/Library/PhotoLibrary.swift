@@ -7,9 +7,9 @@ import UIKit
 /// Media request timings and outcomes, for diagnosing slow or missing photos and videos on a real
 /// library. Debug level, so it costs almost nothing unless someone is watching the console.
 /// Photo identifiers are deliberately never logged.
-private let mediaLog = Logger(subsystem: "com.richardpicot.amber", category: "media")
+private let mediaLog = Logger(subsystem: "co.richardp.amber", category: "media")
 /// How each change to the library was handled, to see how often one costs a read of every photo.
-private let changeLog = Logger(subsystem: "com.richardpicot.amber", category: "changes")
+private let changeLog = Logger(subsystem: "co.richardp.amber", category: "changes")
 
 /// Whether Amber may download from iCloud things the person hasn't opened: grid previews of videos and
 /// Live Photos, and the photos either side in the viewer. Only on Wi-Fi or wired connections, not on mobile
@@ -27,7 +27,7 @@ enum AutomaticDownloads {
             let allowed = path.status == .satisfied && !path.isExpensive && !path.isConstrained
             isAllowed.withLock { $0 = allowed }
         }
-        monitor.start(queue: DispatchQueue(label: "com.richardpicot.amber.network", qos: .utility))
+        monitor.start(queue: DispatchQueue(label: "co.richardp.amber.network", qos: .utility))
     }()
 }
 
@@ -70,9 +70,9 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var hasLoaded = false
     private let manager = PHCachingImageManager()
     private var assets: [String: PHAsset] = [:]
-    private let fetchQueue = DispatchQueue(label: "com.richardpicot.amber.photos", qos: .userInitiated)
+    private let fetchQueue = DispatchQueue(label: "co.richardp.amber.photos", qos: .userInitiated)
     /// Live Photo video lookups and file copies, kept off the main thread.
-    private let mediaQueue = DispatchQueue(label: "com.richardpicot.amber.media", qos: .userInitiated)
+    private let mediaQueue = DispatchQueue(label: "co.richardp.amber.media", qos: .userInitiated)
     private var generation = 0
 
     /// What the photos on show were read from, kept so that a change to the library can be checked against it.

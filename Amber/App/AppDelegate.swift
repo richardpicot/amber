@@ -3,6 +3,11 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        #if DEBUG
+        // Hosted unit tests install their own SKTestSession after launch. Opening StoreKit
+        // first can leave the test process connected to the wrong product catalogue.
+        if NSClassFromString("XCTestCase") != nil { return true }
+        #endif
         // Starts listening for purchases straight away, so an Ask to Buy approval or a refund that arrives at
         // launch isn't missed.
         _ = Store.shared
@@ -46,6 +51,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private let library = PhotoLibrary()
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        #if DEBUG
+        // The library UI also starts Store.shared. UI tests run in a separate process.
+        if NSClassFromString("XCTestCase") != nil { return }
+        #endif
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         // Shown when the whole screen is pulled aside at the end of the levels, as if nothing lies beneath.

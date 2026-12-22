@@ -29,9 +29,9 @@ for name, product_type, ext in targets:
         phases.append(obj(name+phase, f'isa = PBX{phase}BuildPhase; buildActionMask = 2147483647; files = {array(refs)}; runOnlyForDeploymentPostprocessing = 0;'))
     configs = []
     for config in ['Debug', 'Release']:
-        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': {"Amber": "com.richardpicot.amber", "AmberTests": "com.richardpicot.amber.tests", "AmberUITests": "com.richardpicot.amber.uitests"}[name], 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
+        settings = {'PRODUCT_NAME':'"$(TARGET_NAME)"', 'PRODUCT_BUNDLE_IDENTIFIER': {"Amber": "co.richardp.amber", "AmberTests": "co.richardp.amber.tests", "AmberUITests": "co.richardp.amber.uitests"}[name], 'SWIFT_VERSION':'5.0', 'IPHONEOS_DEPLOYMENT_TARGET':'26.0', 'TARGETED_DEVICE_FAMILY':'"1,2"', 'SDKROOT':'iphoneos', 'CODE_SIGN_STYLE':'Automatic', 'GENERATE_INFOPLIST_FILE':'YES', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
         if name == 'Amber':
-            settings.update({'INFOPLIST_FILE':'Amber/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'1', 'MARKETING_VERSION':'0.1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Amber', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
+            settings.update({'INFOPLIST_FILE':'Amber/Resources/Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon', 'CURRENT_PROJECT_VERSION':'2', 'MARKETING_VERSION':'1.0', 'INFOPLIST_KEY_CFBundleDisplayName':'Amber', 'SUPPORTS_MACCATALYST':'NO', 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'NO'})
         elif name == 'AmberTests':
             settings.update({'TEST_HOST':'"$(BUILT_PRODUCTS_DIR)/Amber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Amber"', 'BUNDLE_LOADER':'"$(TEST_HOST)"'})
         else: settings['TEST_TARGET_NAME'] = 'Amber'
