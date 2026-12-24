@@ -205,7 +205,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         hold.delegate = self
         collection.addGestureRecognizer(hold)
         menuButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
-        // Not "View options", which is the name of a submenu inside it.
         menuButton.accessibilityLabel = "More"
         menuButton.accessibilityIdentifier = "viewOptions"
         navigationItem.rightBarButtonItem = menuButton
@@ -787,17 +786,16 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
                 self.zoom(to: level, anchor: self.anchor(forChoosing: level))
             }
         })
-        // One group under a "Show:" heading, so the two switches sit together without a divider between them.
-        let show = UIMenu(title: "Show:", options: .displayInline, children: [screenCaptureToggle(), motionToggle()])
-        // Hints at anything being left out, so it's visible without opening the submenu.
+        // Hints at anything being left out, so it's visible without opening Settings.
         var hidden: [String] = []
         if library.excludesScreenCaptures { hidden.append("Screenshots hidden") }
         if !motionPreviews { hidden.append(hidden.isEmpty ? "Motion previews off" : "motion previews off") }
-        // With a symbol like the rows around it, so its title lines up with theirs.
-        let viewOptions = UIMenu(title: "View options", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "),
-                                 image: UIImage(systemName: "slider.horizontal.3"), children: [show])
         let album = UIMenu(options: .displayInline, children: [albumMenu()].compactMap { $0 })
-        let settings = UIMenu(options: .displayInline, children: [sortMenu(), viewOptions])
+        // With a symbol like the rows around it, so its title lines up with theirs.
+        let settingsRow = UIAction(title: "Settings", subtitle: hidden.isEmpty ? nil : hidden.joined(separator: ", "),
+                                   image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.presentSettings() }
+        settingsRow.accessibilityIdentifier = "settingsMenuItem"
+        let settings = UIMenu(options: .displayInline, children: [sortMenu(), settingsRow])
         var groups = [album, levels, settings]
         if isLocked {
             let unlock = UIAction(title: FreeTier.Copy.menuTitle, subtitle: FreeTier.Copy.menuSubtitle(price: Store.shared.product?.displayPrice),
@@ -808,18 +806,28 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         menuButton.menu = UIMenu(children: groups)
     }
 
-    /// The motion previews switch. Its starting state comes from Auto-Play Video Previews; once the person
-    /// flips it, their choice is saved and wins over the system setting.
-    private func motionToggle() -> UIAction {
-        UIAction(title: "Motion previews", subtitle: "Videos and Live Photos play as you scroll",
-                 image: UIImage(systemName: "livephoto"), state: motionPreviews ? .on : .off) { [weak self] _ in
-            guard let self else { return }
-            let choice = !self.motionPreviews
-            self.motionPreviewsChoice = choice
-            UserDefaults.standard.set(choice, forKey: Self.motionPreviewsKey)
-            self.updateMenu()
-            self.updateMotionPreviews()
-        }
+    /// The Settings sheet: the Show switches, Full Library, and About with the privacy policy.
+    private func presentSettings() {
+        guard presentedViewController == nil else { return }
+        let model = SettingsSheetController.Model(
+            screenshotsShown: !library.excludesScreenCaptures,
+            motionPreviews: motionPreviews,
+            isLocked: isLocked,
+            price: Store.shared.product?.displayPrice,
+            setScreenshotsShown: { [weak self] shown in self?.setScreenshotsShown(shown) },
+            setMotionPreviews: { [weak self] on in self?.setMotionPreviews(on) },
+            unlock: { settings in
+                settings.present(UnlockSheetController(onUnlocked: { [weak settings] in settings?.lockChanged(isLocked: false) }), animated: true)
+            })
+        present(SettingsSheetController.sheet(model: model), animated: true)
+    }
+
+    /// Saves the person's choice, which from then on wins over Auto-Play Video Previews.
+    private func setMotionPreviews(_ on: Bool) {
+        motionPreviewsChoice = on
+        UserDefaults.standard.set(on, forKey: Self.motionPreviewsKey)
+        updateMenu()
+        updateMotionPreviews()
     }
 
     /// Plays videos and Live Photos while any part of them is on screen, and stops them once they've left.
@@ -921,14 +929,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    private func screenCaptureToggle() -> UIAction {
-        // Ticked when screenshots show. Off by default: screenshots and screen recordings are hidden.
-        UIAction(title: "Screenshots", subtitle: "Includes screen recordings", image: UIImage(systemName: "camera.viewfinder"),
-                 state: library.excludesScreenCaptures ? .off : .on) { [weak self] _ in
-            guard let self else { return }
-            self.startAtStart = true
-            self.library.excludeScreenCaptures(!self.library.excludesScreenCaptures)
-        }
+    /// Off by default: screenshots and screen recordings are hidden.
+    private func setScreenshotsShown(_ shown: Bool) {
+        guard library.excludesScreenCaptures == shown else { return }
+        startAtStart = true
+        library.excludeScreenCaptures(!shown)
     }
 
     /// Lets the person choose which album the grid shows. Hidden when there are no albums.

@@ -32,6 +32,9 @@
 		1513B7FA85A3BF1765A1733E /* Amber/Store/Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */; };
 		77822C540BF09FDD919F2EF8 /* Amber/Store/FreeTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */; };
 		88773251E13F21912A5EFBB3 /* Amber/Store/UnlockControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */; };
+		A0B0C0D0E0F0A1B1C1D1E1F2 /* Amber/About/PrivacyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B0C0D0E0F0A1B1C1D1E1F1 /* Amber/About/PrivacyPolicy.swift */; };
+		A0B0C0D0E0F0A1B1C1D1E1F4 /* Amber/About/SettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B0C0D0E0F0A1B1C1D1E1F3 /* Amber/About/SettingsSheet.swift */; };
+		A0B0C0D0E0F0A1B1C1D1E1F6 /* Amber/About/Links.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B0C0D0E0F0A1B1C1D1E1F5 /* Amber/About/Links.swift */; };
 		632E5EA1859404C03CB27569 /* Amber/Store/UnlockSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */; };
 		DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */; };
 		B5D44C079CA80B292727C8B4 /* AmberTests/StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD8D6D2678B149D3109CD138 /* AmberTests/StoreTests.swift */; };
@@ -84,6 +87,9 @@
 		F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/Store.swift; sourceTree = SOURCE_ROOT; };
 		D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/FreeTier.swift; sourceTree = SOURCE_ROOT; };
 		73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/UnlockControls.swift; sourceTree = SOURCE_ROOT; };
+		A0B0C0D0E0F0A1B1C1D1E1F1 /* Amber/About/PrivacyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/About/PrivacyPolicy.swift; sourceTree = SOURCE_ROOT; };
+		A0B0C0D0E0F0A1B1C1D1E1F3 /* Amber/About/SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/About/SettingsSheet.swift; sourceTree = SOURCE_ROOT; };
+		A0B0C0D0E0F0A1B1C1D1E1F5 /* Amber/About/Links.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/About/Links.swift; sourceTree = SOURCE_ROOT; };
 		6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/UnlockSheet.swift; sourceTree = SOURCE_ROOT; };
 		78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/MorePhotosHint.swift; sourceTree = SOURCE_ROOT; };
 		FD8D6D2678B149D3109CD138 /* AmberTests/StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberTests/StoreTests.swift; sourceTree = SOURCE_ROOT; };
@@ -120,6 +126,9 @@
 			children = (
 				78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */,
 				6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */,
+				A0B0C0D0E0F0A1B1C1D1E1F5 /* Amber/About/Links.swift */,
+				A0B0C0D0E0F0A1B1C1D1E1F3 /* Amber/About/SettingsSheet.swift */,
+				A0B0C0D0E0F0A1B1C1D1E1F1 /* Amber/About/PrivacyPolicy.swift */,
 				73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */,
 				D3FBA954D331590935AAC5F4 /* Amber/Store/FreeTier.swift */,
 				F951FDB9812936E40D13B7FD /* Amber/Store/Store.swift */,
@@ -322,6 +331,9 @@
 			files = (
 				DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */,
 				632E5EA1859404C03CB27569 /* Amber/Store/UnlockSheet.swift in Sources */,
+				A0B0C0D0E0F0A1B1C1D1E1F6 /* Amber/About/Links.swift in Sources */,
+				A0B0C0D0E0F0A1B1C1D1E1F4 /* Amber/About/SettingsSheet.swift in Sources */,
+				A0B0C0D0E0F0A1B1C1D1E1F2 /* Amber/About/PrivacyPolicy.swift in Sources */,
 				88773251E13F21912A5EFBB3 /* Amber/Store/UnlockControls.swift in Sources */,
 				77822C540BF09FDD919F2EF8 /* Amber/Store/FreeTier.swift in Sources */,
 				1513B7FA85A3BF1765A1733E /* Amber/Store/Store.swift in Sources */,
