@@ -81,7 +81,8 @@ final class SettingsSheetController: UITableViewController {
         content.textProperties.font = Typeface.rounded(.body)
         content.secondaryTextProperties.font = Typeface.rounded(.footnote)
         content.secondaryTextProperties.color = .secondaryLabel
-        content.imageProperties.tintColor = Palette.accentForeground
+        // The orange of the main buttons, so the app has one accent.
+        content.imageProperties.tintColor = Palette.accent
 
         switch (Section(rawValue: indexPath.section)!, indexPath.row) {
         case (.show, 0):
