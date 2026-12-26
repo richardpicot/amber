@@ -20,10 +20,11 @@ final class PlaceholderGridView: UIView {
     private var tiles: [UIView] = []
     /// A repeating mix of tile shapes, like a library of landscape and portrait photos.
     private static let ratios: [CGFloat] = [1.33, 0.75, 1, 1.5, 0.8, 1.2, 0.7, 1.4, 1.1, 0.9]
-    /// Faint, so the photo stack and text in front stay the focus: a little under half the strength of
-    /// `quaternarySystemFill`, the faintest system fill.
+    /// Faint, so the photo stack and text in front stay the focus: about half the strength of
+    /// `quaternarySystemFill`, the faintest system fill, in light mode. Dark mode needs nearly all of it, as
+    /// the tiles are hard to make out on black otherwise.
     private static let fill = UIColor { traits in
-        UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: traits.userInterfaceStyle == .dark ? 0.085 : 0.038)
+        UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: traits.userInterfaceStyle == .dark ? 0.16 : 0.038)
     }
     /// The same rounding and spacing as photo tiles.
     private static let radius: CGFloat = 6, spacing: CGFloat = 8
