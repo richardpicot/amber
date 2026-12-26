@@ -96,13 +96,12 @@ final class PhotoAccessOverlay: UIView {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 return
             }
-            self.button.configuration?.showsActivityIndicator = true
+            // The spinner takes the title's place while iOS is asked, as on the purchase buttons.
+            self.button.setSpinning(true, title: "Continue")
             self.button.isEnabled = false
             onContinue()
         }
         button.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 32, bottom: 16, trailing: 32)
-        // Space between the spinner and the title while iOS is asked.
-        button.configuration?.imagePadding = 8
         button.accessibilityIdentifier = "requestPhotoAccess"
         stack.addArrangedSubview(photos)
         stack.addArrangedSubview(title)
@@ -172,8 +171,7 @@ final class PhotoAccessOverlay: UIView {
         let change = {
             self.title.text = self.isDeclined ? PhotoAccessGate.declinedTitle : PhotoAccessGate.title
             self.subtitle.text = self.isDeclined ? PhotoAccessGate.declinedSubtitle : PhotoAccessGate.subtitle
-            self.button.configuration?.title = self.isDeclined ? "Open Settings" : "Continue"
-            self.button.configuration?.showsActivityIndicator = false
+            self.button.setSpinning(false, title: self.isDeclined ? "Open Settings" : "Continue")
             self.button.isEnabled = true
             self.button.accessibilityIdentifier = self.isDeclined ? "openSettings" : "requestPhotoAccess"
             self.photos.isDeclined = self.isDeclined
