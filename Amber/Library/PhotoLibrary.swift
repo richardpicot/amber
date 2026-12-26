@@ -194,6 +194,15 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         self.source = source
         let sameSet = details.hasIncrementalChanges && !details.hasMoves
             && (details.removedIndexes?.isEmpty ?? true) && (details.insertedIndexes?.isEmpty ?? true)
+        // The same photos in the same places, so an index means the same photo before and after. Edits are noted
+        // here, however the change goes on to be handled: reading again redraws nothing for a photo whose shape
+        // hasn't changed, so an edit that arrives while a read is on its way has to be handed over with it.
+        if sameSet, before.count == after.count {
+            for index in details.changedIndexes ?? []
+            where change.changeDetails(for: before.object(at: index))?.assetContentChanged == true {
+                edited.insert(after.object(at: index).localIdentifier)
+            }
+        }
         guard sameSet, !readScheduled, before.count == after.count else {
             changeLog.debug("change: photos added, removed or reordered, reading again")
             readSoon()
@@ -213,7 +222,6 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
             }
             if hidden { continue }
             updated.append(new)
-            if change.changeDetails(for: old)?.assetContentChanged == true { edited.insert(new.localIdentifier) }
         }
         changeLog.debug("change: \(updated.count) photos updated without a read, \(self.edited.count) edited")
         guard !updated.isEmpty else { return }
