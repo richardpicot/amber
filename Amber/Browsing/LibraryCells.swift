@@ -605,19 +605,23 @@ final class PeriodCell: PressableCell {
     }
 
     /// The glow is the card's photos as they sit in the bento, stretched to the card's edge, so their colour
-    /// reaches past the white border. It's remade as more of them load; the key counts how many are in it, so
-    /// a glow made before they all arrived isn't reused once they have.
+    /// reaches past the white border. It's remade as more of them load; the key names the photos in it, so a
+    /// glow made before they all arrived, or for other photos, isn't reused.
     private func updateGlow() {
         guard let groupID = glowKey, mosaic.bounds.width > 0, mosaic.bounds.height > 0 else { return }
         // Dark mode shows no glow, so none is made.
         guard AmbientGlow.opacity(for: traitCollection) > 0 else { return }
         let shown = tiles.filter { !$0.isHidden }
         let stretch = CGAffineTransform(scaleX: card.bounds.width / mosaic.bounds.width, y: card.bounds.height / mosaic.bounds.height)
-        let pieces = shown.compactMap { tile in
+        let loaded = shown.filter { $0.imageView.image != nil }
+        let pieces = loaded.compactMap { tile in
             tile.imageView.image.map { AmbientGlow.Piece(image: $0, frame: tile.frame.applying(stretch)) }
         }
         guard !pieces.isEmpty else { return }
-        let key = "\(groupID)#\(pieces.count)/\(shown.count)"
+        // Names the photos themselves, in the order they sit on the card. The same month can show different
+        // photos, or the same ones in different places, in another album or sort order, or once more arrive.
+        let photos = loaded.compactMap { $0.representedID.map(AmbientGlow.key(for:)) }.joined(separator: ",")
+        let key = "\(groupID)#\(photos)/\(shown.count)"
         let size = card.bounds.size
         glowSize = size
         var cached = true
