@@ -170,10 +170,11 @@ class OnboardingPage: UIViewController {
             // Set here: the glass style picks its own title colour and ignores `baseForegroundColor`.
             attributes.foregroundColor = Palette.onAccent
             // Centred lines, so a title that wraps at large text sizes stays centred: `titleAlignment` alone
-            // leaves wrapped lines ragged left. Made here, as a paragraph style isn't Sendable.
+            // leaves wrapped lines ragged left. Merged in as a plain UIKit attribute, because setting the typed
+            // `paragraphStyle` property needs the style to be Sendable, which `NSParagraphStyle` isn't.
             let centred = NSMutableParagraphStyle()
             centred.alignment = .center
-            attributes.paragraphStyle = centred
+            attributes.merge(AttributeContainer([.paragraphStyle: centred]))
             return attributes
         }
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
