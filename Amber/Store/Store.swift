@@ -1,5 +1,13 @@
 import StoreKit
 import UIKit
+import os
+
+private let storeLog = Logger(subsystem: "co.richardp.amber", category: "StoreKit")
+
+private func logFailure(_ operation: String, _ error: Error) {
+    let failure = error as NSError
+    storeLog.error("\(operation, privacy: .public) failed: \(failure.domain, privacy: .public) code \(failure.code)")
+}
 
 /// Full Library: the one in-app purchase. A non-consumable, bought once and kept for good, on every device
 /// signed in to the buyer's Apple Account and, through Family Sharing, by their family.
@@ -22,6 +30,10 @@ import UIKit
     }
     /// The product, for its localised price. `nil` until it has loaded, or if the App Store can't be reached.
     private(set) var product: Product?
+    private(set) var productError: StoreError?
+    private var lookup: Task<Void, Never>?
+    private let fetchProducts: () async throws -> [Product]
+
     /// A purchase is waiting for someone else to approve it, as with Ask to Buy. The answer comes later through
     /// `Transaction.updates`.
     private(set) var isPending = false {
@@ -44,7 +56,10 @@ import UIKit
     private let forced: Bool?
 
     /// - Parameter defaults: where the last known state is kept; tests pass their own.
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, refreshOnLaunch: Bool = true, fetchProducts: @escaping () async throws -> [Product] = {
+        try await Product.products(for: [Store.fullVersionID])
+    }) {
+        self.fetchProducts = fetchProducts
         self.defaults = defaults
         #if DEBUG
         // A launch argument arrives as text, which `bool(forKey:)` reads as YES or NO.
@@ -61,7 +76,7 @@ import UIKit
                 await self?.handle(result)
             }
         }
-        Task { await refresh() }
+        if refreshOnLaunch { Task { await refresh() } }
     }
 
     deinit { updates?.cancel() }
@@ -79,18 +94,48 @@ import UIKit
         if product == nil { await loadProduct() }
     }
 
-    /// Loads the product. Safe to call again after a failure, such as being offline.
+    /// Launch and the unlock sheet can ask for the price at the same time.
     func loadProduct() async {
-        product = try? await Product.products(for: [Self.fullVersionID]).first
+        guard product == nil else { return }
+        if let lookup { return await lookup.value }
+        productError = nil
+        let request = Task {
+            do {
+                product = try await fetchProducts().first { $0.id == Self.fullVersionID }
+                if product == nil {
+                    productError = .missingProduct
+                    storeLog.error("StoreKit returned no match for \(Self.fullVersionID, privacy: .public)")
+                } else {
+                    storeLog.info("Loaded \(Self.fullVersionID, privacy: .public)")
+                }
+            } catch {
+                productError = StoreError.lookupFailure(error)
+                logFailure("Product lookup", error)
+            }
+            lookup = nil
+            notify()
+        }
+        lookup = request
         notify()
+        await request.value
     }
 
     /// Buys Full Library. Apple's confirmation sheet shows in `scene`, the window the person is using.
     func purchase(confirmIn scene: UIScene) async throws -> PurchaseOutcome {
-        if product == nil { await loadProduct() }
-        guard let product else { throw StoreError.unavailable }
-        switch try await product.purchase(confirmIn: scene) {
+        guard let product else { throw productError ?? StoreError.unavailable }
+        let outcome: Product.PurchaseResult
+        do {
+            outcome = try await product.purchase(confirmIn: scene)
+        } catch {
+            logFailure("Purchase", error)
+            throw error
+        }
+        switch outcome {
         case .success(let result):
+            guard case .verified = result else {
+                storeLog.error("Purchase verification failed")
+                throw StoreError.verification
+            }
             await handle(result)
             return isUnlocked ? .unlocked : .cancelled
         case .pending:
@@ -106,7 +151,12 @@ import UIKit
     /// Restore Purchase. Asks the App Store for this Apple Account's purchases, which may ask the person to sign in,
     /// so it only runs when they tap Restore. Returns whether Amber is now unlocked.
     func restore() async throws -> Bool {
-        try await syncWithAppStore()
+        do {
+            try await syncWithAppStore()
+        } catch {
+            logFailure("Restore", error)
+            throw error
+        }
         await refresh()
         return isUnlocked
     }
@@ -123,6 +173,20 @@ import UIKit
 }
 
 enum StoreError: LocalizedError {
-    case unavailable
-    var errorDescription: String? { "The App Store can’t be reached right now. Try again in a moment." }
+    case unavailable, missingProduct, connection, verification
+
+    static func lookupFailure(_ error: Error) -> StoreError {
+        if error is URLError { return .connection }
+        if let storeError = error as? StoreKitError, case .networkError = storeError { return .connection }
+        return .unavailable
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .missingProduct: "Full Library isn’t available in the App Store right now."
+        case .connection: "Check your internet connection and try again."
+        case .unavailable: "The App Store can’t be reached right now. Try again in a moment."
+        case .verification: "Your purchase couldn’t be verified. Try Restore Purchase."
+        }
+    }
 }

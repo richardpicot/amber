@@ -38,7 +38,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var editObserver: NSObjectProtocol?
     /// The photo to put back at the top of the screen once the grid is laid out at its new width.
     private var restoreOnLayout: String?
-    private var autoplayObserver: NSObjectProtocol?
     private var menuButton: UIBarButtonItem!
     private var pinchAnchor: String?
     /// Where a level was when it was zoomed out of.
@@ -131,12 +130,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var scrollToStartOnLayout = false
     /// True while the zoom between years, months and all photos is animating, so a pinch can't stack zooms.
     private var isZooming = false
-    /// The person's own on/off choice for motion previews, or `nil` until they make one.
-    private var motionPreviewsChoice = UserDefaults.standard.object(forKey: LibraryViewController.motionPreviewsKey) as? Bool
     private static let motionPreviewsKey = "motionPreviews"
-    /// Videos and Live Photos play silently in the grid as they scroll into view. Until the person chooses,
-    /// this follows Settings › Accessibility › Motion › Auto-Play Video Previews, including later changes to it.
-    private var motionPreviews: Bool { motionPreviewsChoice ?? UIAccessibility.isVideoAutoplayEnabled }
+    /// Play silent previews by default and preserve an explicit choice in Settings.
+    private var motionPreviews = (UserDefaults.standard.object(forKey: LibraryViewController.motionPreviewsKey) as? Bool) ?? true
     /// A safety limit on previews playing at once, to spare battery and decoding work. A phone screen
     /// rarely shows more than this many videos at a time.
     private static let maxMotionPreviews = 4
@@ -168,7 +164,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { [observer, editObserver, autoplayObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    deinit { [observer, editObserver, storeObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -223,11 +219,6 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             collection.alpha = 0
         }
         library.start()
-        // Auto-Play Video Previews sets the default, so follow it while the person hasn't chosen in the app.
-        autoplayObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.updateMenu()
-            self?.updateMotionPreviews()
-        }
         libraryChanged()
     }
 
@@ -822,9 +813,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         present(SettingsSheetController.sheet(model: model), animated: true)
     }
 
-    /// Saves the person's choice, which from then on wins over Auto-Play Video Previews.
     private func setMotionPreviews(_ on: Bool) {
-        motionPreviewsChoice = on
+        motionPreviews = on
         UserDefaults.standard.set(on, forKey: Self.motionPreviewsKey)
         updateMenu()
         updateMotionPreviews()

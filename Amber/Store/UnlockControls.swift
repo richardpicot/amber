@@ -83,22 +83,27 @@ final class UnlockControls: UIStackView {
             configuration?.image = UIImage(systemName: "checkmark")
             configuration?.imagePadding = 8
         } else {
-            configuration?.title = FreeTier.Copy.unlock(price: store.product?.displayPrice)
+            if let price = store.product?.displayPrice {
+                configuration?.title = FreeTier.Copy.unlock(price: price)
+            } else {
+                configuration?.title = store.productError == nil ? "Loading price…" : "Retry"
+            }
             configuration?.image = nil
         }
         buy.configuration = configuration
         buy.setSpinning(activity == .purchase && !unlocked, title: configuration?.title)
         restore.setSpinning(activity == .restore && !unlocked, title: FreeTier.Copy.restore)
         // Kept enabled once unlocked, so the thank-you reads at full strength, but it does nothing then.
-        buy.isEnabled = unlocked || (activity == nil && store.canMakePayments)
+        let canAct = store.product != nil || store.productError != nil
+        buy.isEnabled = unlocked || (activity == nil && store.canMakePayments && canAct)
         buy.isUserInteractionEnabled = !unlocked
         restore.isEnabled = activity == nil && !unlocked
         restore.isHidden = unlocked
         let text = !store.canMakePayments && !unlocked ? FreeTier.Copy.paymentsOff
             : store.isPending && !unlocked ? FreeTier.Copy.pending
-            : unlocked ? nil : message
-        status.text = text
-        if status.isHidden != (text == nil) {
+            : unlocked ? nil : (message ?? store.productError?.errorDescription)
+        if status.text != text || status.isHidden != (text == nil) {
+            status.text = text
             status.isHidden = text == nil
             onResize?()
         }
@@ -107,6 +112,11 @@ final class UnlockControls: UIStackView {
     private func purchase() {
         guard let scene = window?.windowScene, activity == nil else { return }
         message = nil
+        // Retrying only loads the price. Let the customer see it before initiating a purchase.
+        guard Store.shared.product != nil else {
+            Task { await Store.shared.loadProduct() }
+            return
+        }
         activity = .purchase
         Task {
             defer { activity = nil }

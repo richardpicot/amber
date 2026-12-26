@@ -42,6 +42,31 @@ final class StoreTests: XCTestCase {
         return store
     }
 
+    func testMissingProductCanRetryWithoutBuying() async throws {
+        var available = false
+        let store = Store(defaults: defaults, refreshOnLaunch: false) {
+            guard available else { return [] }
+            return try await Product.products(for: [Store.fullVersionID])
+        }
+        await store.refresh()
+        XCTAssertEqual(store.productError, .missingProduct)
+        XCTAssertNil(store.product)
+        available = true
+        await store.loadProduct()
+        XCTAssertEqual(store.product?.id, Store.fullVersionID)
+        XCTAssertNil(store.productError)
+        XCTAssertFalse(store.isUnlocked)
+        XCTAssertTrue(session.allTransactions().isEmpty)
+    }
+
+    func testNetworkFailureIsDistinctFromMissingProduct() async {
+        let store = Store(defaults: defaults, refreshOnLaunch: false) { throw URLError(.notConnectedToInternet) }
+        await store.refresh()
+        XCTAssertEqual(store.productError, .connection)
+        XCTAssertNil(store.product)
+        XCTAssertFalse(store.isUnlocked)
+    }
+
     func testProductLoadsAndStartsLocked() async {
         let store = Store(defaults: defaults)
         await store.refresh()
