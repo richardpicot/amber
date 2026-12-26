@@ -35,6 +35,23 @@ final class PhotoOrganizationTests: XCTestCase {
         XCTAssertEqual(years.map { $0.photos.map(\.id) }, [["a", "c", "f"], ["b", "d"], ["e"]])
     }
 
+    func testYearsWithTheSameNumberInDifferentErasStayApart() {
+        // The Japanese calendar counts years from 1 in each era: 2023 is Reiwa 5 and 1993 is Heisei 5.
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = TimeZone(secondsFromGMT: 0)!
+        let input = [photo("a", 2023, 6), photo("b", 2021, 6), photo("c", 1993, 6)]
+        let years = PhotoGrouping.groups(input, by: .year, calendar: japanese)
+        XCTAssertEqual(years.map { $0.photos.map(\.id) }, [["a"], ["b"], ["c"]])
+        XCTAssertEqual(Set(years.map(\.id)).count, 3)
+        let months = PhotoGrouping.groups(input, by: .month, calendar: japanese)
+        XCTAssertEqual(months.map { $0.photos.map(\.id) }, [["a"], ["b"], ["c"]])
+    }
+
+    func testAVideoJustUnderAnHourRoundsUpToTheHourFormat() {
+        XCTAssertEqual(Photo(id: "v", date: nil, width: 1, height: 1, duration: 3599.6).durationText, "1:00:00")
+        XCTAssertEqual(Photo(id: "v", date: nil, width: 1, height: 1, duration: 3599.4).durationText, "59:59")
+    }
+
     func testVideoDurationsMatchPhotosFormat() {
         func text(_ seconds: TimeInterval?) -> String? {
             Photo(id: "v", date: nil, width: 1, height: 1, duration: seconds).durationText

@@ -18,8 +18,9 @@ struct Photo: Hashable, Sendable {
     /// of the photo's title; the grid marks videos with a play symbol instead.
     var durationText: String? {
         guard let duration else { return nil }
-        let length = Duration.seconds(duration.rounded())
-        return length.formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        // Rounded before choosing the format, so a video a fraction under the hour reads "1:00:00", not "60:00".
+        let seconds = duration.rounded()
+        return Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
     var accessibleTitle: String {
@@ -62,8 +63,14 @@ enum PhotoGrouping {
                 if let current, current.span.start <= date, date < current.span.end {
                     key = current.key
                 } else {
-                    let parts = calendar.dateComponents([.year, .month], from: date)
-                    key = component == .year ? "\(parts.year!)" : "\(parts.year!)-\(parts.month!)"
+                    let parts = calendar.dateComponents([.era, .year, .month], from: date)
+                    // Outside the Gregorian calendar a year number can come round again: the Japanese calendar
+                    // starts from 1 with each era, so Reiwa 5 (2023) and Heisei 5 (1993) are different years. The
+                    // era goes in the key there to keep them apart. Gregorian keys stay as they were, since each
+                    // card's arrangement is picked from its key.
+                    let gregorian = calendar.identifier == .gregorian || calendar.identifier == .iso8601
+                    let year = gregorian ? "\(parts.year!)" : "\(parts.era!).\(parts.year!)"
+                    key = component == .year ? year : "\(year)-\(parts.month!)"
                     current = calendar.dateInterval(of: component == .year ? .year : .month, for: date).map { ($0, key) }
                 }
             } else {
