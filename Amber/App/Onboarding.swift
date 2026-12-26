@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// The first run: a welcome that says what Amber is. It takes over the whole screen while iOS hasn't asked for
@@ -210,15 +211,23 @@ class OnboardingPage: UIViewController {
 final class WelcomeViewController: OnboardingPage {
     private let onFinish: () -> Void
     private let icon = GemView(width: 96)
+    private let entrance = WelcomeEntrance()
+    private var header: UIHostingController<WelcomeHeader>!
+    private var headerHeight: NSLayoutConstraint!
+    // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it doesn't say Allow.
+    // The library behind explains the request before iOS shows it.
+    private lazy var start = Self.primaryButton("Get Started") { [weak self] in self?.onFinish() }
     private var hasAppeared = false
-    /// The entrance, in order: each part's start, spring, fade and how far it rises, plus a starting scale.
-    /// Unhurried, as it's seen once. The first beat lets the launch screen finish clearing, so the gem has the page
-    /// to itself. It fades in well before it stops growing, so the growth is seen, and it doesn't bounce. The title
-    /// and description follow as a pair once it has nearly settled, and the button comes last, after a longer gap,
-    /// as the next step rather than more to read. Every part is tappable as soon as it shows.
-    private var entrance: [(view: UIView, delay: TimeInterval, duration: TimeInterval, bounce: CGFloat, fade: TimeInterval, rise: CGFloat, scale: CGFloat)] = []
+    /// The button comes last, after a longer gap than the parts above, as the next step rather than more to read.
+    /// It fades and rises with the same timing as the rest (see `WelcomeHeader`), but without the blur, which would
+    /// fight its glass.
+    private static let buttonStart: TimeInterval = 1.4
+    /// How far the button rises, as a share of its height.
+    private static let buttonRise: CGFloat = 0.2
+    /// CSS's `ease` curve, as in `WelcomeHeader`.
+    private static let ease = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.25, y: 0.1), controlPoint2: CGPoint(x: 0.25, y: 1))
     /// When the gem has settled, and the sun's glow can play.
-    private static let gemLands: TimeInterval = 1.3
+    private static let gemLands = WelcomeHeader.gemStart + WelcomeHeader.duration
 
     init(onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -229,42 +238,39 @@ final class WelcomeViewController: OnboardingPage {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // A slight tint, so the page reads as a soft surface rather than plain white.
-        view.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? .black : UIColor(red: 0.965, green: 0.976, blue: 0.973, alpha: 1)
-        }
-        content.spacing = 10
-        content.addArrangedSubview(icon)
-        content.setCustomSpacing(60, after: icon)
+        // The system background, as on the launch screen before it and the library after it, so the first run is
+        // one continuous surface. The launch screen takes it by default, as Info.plist names no colour for it.
+        view.backgroundColor = .systemBackground
+        // The gem, title and description, in SwiftUI so they can blur as they come in.
+        let header = UIHostingController(rootView: WelcomeHeader(entrance: entrance, gem: icon))
+        header.view.backgroundColor = .clear
+        header.safeAreaRegions = []
+        addChild(header)
+        content.addArrangedSubview(header.view)
+        header.didMove(toParent: self)
+        // As wide as the column; its height is measured for that width as the page lays out.
+        header.view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        headerHeight = header.view.heightAnchor.constraint(equalToConstant: 0)
+        headerHeight.isActive = true
+        self.header = header
 
-        let title = label("Welcome to Amber", font: Typeface.rounded(24, weight: .bold, scalingLike: .title2), color: .label)
-        title.textAlignment = .center
-        title.accessibilityTraits = .header
-        content.addArrangedSubview(title)
-
-        let description = label("A simple, view-only photo library for little ones to explore freely, with no option to delete, edit, or share.",
-                                font: Typeface.rounded(.body), color: .secondaryLabel)
-        description.textAlignment = .center
-        content.addArrangedSubview(description)
-        description.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
-
-        // Apple asks that the button before a permission prompt doesn't pre-empt the answer, so it doesn't say
-        // Allow. The library behind explains the request before iOS shows it.
-        let start = Self.primaryButton("Get Started") { [weak self] in self?.onFinish() }
         start.accessibilityIdentifier = "getStarted"
         start.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
         footer.isLayoutMarginsRelativeArrangement = true
         footer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 24, trailing: 6)
         footer.addArrangedSubview(start)
+        // Hidden until the entrance plays, so it doesn't show in its final place first.
+        start.alpha = 0
+    }
 
-        entrance = [
-            (icon, 0.4, 1.5, 0, 0.6, 10, 0.78),
-            (title, 1.15, 1.2, 0, 0.8, 14, 1),
-            (description, 1.33, 1.2, 0, 0.8, 12, 1),
-            (start, 1.7, 1.2, 0, 0.8, 8, 1),
-        ]
-        // Hidden until the entrance plays, so nothing shows in its final place first.
-        for part in entrance { part.view.alpha = 0 }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // SwiftUI measures the header's height for the column's width, which changes with the text size and the
+        // screen. A second layout pass picks up the new height.
+        let width = content.bounds.width
+        guard width > 0 else { return }
+        let height = header.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        if abs(headerHeight.constant - height) > 0.5 { headerHeight.constant = height }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -275,25 +281,20 @@ final class WelcomeViewController: OnboardingPage {
     }
 
     private func playEntrance() {
+        entrance.started = true
         // Reduce Motion: no delays and no movement; everything fades in together.
         guard !UIAccessibility.isReduceMotionEnabled else {
-            UIView.animate(withDuration: 0.5, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-                for part in self.entrance { part.view.alpha = 1 }
-            }
+            UIView.animate(withDuration: 0.5, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.start.alpha = 1 }
             return
         }
-        for part in entrance {
-            part.view.transform = CGAffineTransform(translationX: 0, y: part.rise).scaledBy(x: part.scale, y: part.scale)
-            // Movement rides the spring; the fade is a quicker ease-out, so nothing lingers half-transparent while it
-            // settles. Each part can be tapped the moment it shows.
-            UIView.animate(springDuration: part.duration, bounce: part.bounce, initialSpringVelocity: 0, delay: part.delay,
-                           options: [.allowUserInteraction]) {
-                part.view.transform = .identity
-            }
-            UIView.animate(withDuration: part.fade, delay: part.delay, options: [.curveEaseOut, .allowUserInteraction]) {
-                part.view.alpha = 1
-            }
+        start.transform = CGAffineTransform(translationX: 0, y: start.bounds.height * Self.buttonRise)
+        // A property animator lets the button be tapped while it moves.
+        let animator = UIViewPropertyAnimator(duration: WelcomeHeader.duration, timingParameters: Self.ease)
+        animator.addAnimations {
+            self.start.alpha = 1
+            self.start.transform = .identity
         }
+        animator.startAnimation(afterDelay: Self.buttonStart)
         // The sun warms as the gem settles, rather than while it's still moving.
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.gemLands) { [weak self] in self?.icon.glow() }
     }

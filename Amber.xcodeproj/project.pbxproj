@@ -19,6 +19,7 @@
 		47F4BFB46C554CCA870E16E5 /* Amber/Browsing/AmbientGlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C855B84F69C4455910D7E98 /* Amber/Browsing/AmbientGlow.swift */; };
 		8EB4566AB62B37F9CB2365BD /* Amber/App/PermissionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */; };
 		C610782AB4834DC7B8BDA297 /* Amber/App/PhotoFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */; };
+		B1C2D3E4F5A6B7C8D9E0F1A2 /* Amber/App/WelcomeHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* Amber/App/WelcomeHeader.swift */; };
 		0B47A4533F4947FFAE448F5C /* Amber/App/Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */; };
 		FCF64668D36F407D85EC5315 /* Amber/App/PhotoAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */; };
 		B8375D70269DF4CE9C7FE92D /* Amber/Library/PhotoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AC7872C89055B4ACBE6E5 /* Amber/Library/PhotoModels.swift */; };
@@ -71,6 +72,7 @@
 		2FD35056E320F9B94F96A4F7 /* AmberUITests/BrowsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberUITests/BrowsingTests.swift; sourceTree = SOURCE_ROOT; };
 		3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PermissionViewController.swift; sourceTree = SOURCE_ROOT; };
 		3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PhotoFanView.swift; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F6A7B8C9D0E1F2 /* Amber/App/WelcomeHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/WelcomeHeader.swift; sourceTree = SOURCE_ROOT; };
 		CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/Onboarding.swift; sourceTree = SOURCE_ROOT; };
 		71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PhotoAccessGate.swift; sourceTree = SOURCE_ROOT; };
 		463AC7872C89055B4ACBE6E5 /* Amber/Library/PhotoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Library/PhotoModels.swift; sourceTree = SOURCE_ROOT; };
@@ -138,6 +140,7 @@
 				3C93CF7D0A73DA58805F87A6 /* Amber/App/PermissionViewController.swift */,
 				3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */,
 				CD5E227BDC664BC3B2861FCF /* Amber/App/Onboarding.swift */,
+				A1B2C3D4E5F6A7B8C9D0E1F2 /* Amber/App/WelcomeHeader.swift */,
 				71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */,
 				8199B47FCB8E547CE013FB2F /* Amber/Browsing/LibraryCells.swift */,
 				6C855B84F69C4455910D7E98 /* Amber/Browsing/AmbientGlow.swift */,
@@ -344,6 +347,7 @@
 				8EB4566AB62B37F9CB2365BD /* Amber/App/PermissionViewController.swift in Sources */,
 				C610782AB4834DC7B8BDA297 /* Amber/App/PhotoFanView.swift in Sources */,
 				0B47A4533F4947FFAE448F5C /* Amber/App/Onboarding.swift in Sources */,
+				B1C2D3E4F5A6B7C8D9E0F1A2 /* Amber/App/WelcomeHeader.swift in Sources */,
 				FCF64668D36F407D85EC5315 /* Amber/App/PhotoAccessGate.swift in Sources */,
 				8825359FDF1809F1C9D93F90 /* Amber/Browsing/LibraryCells.swift in Sources */,
 				47F4BFB46C554CCA870E16E5 /* Amber/Browsing/AmbientGlow.swift in Sources */,
