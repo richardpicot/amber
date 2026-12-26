@@ -12,7 +12,7 @@ enum PrivacyPolicy {
 
     /// Paragraphs are Markdown, for their links.
     static let blocks: [Block] = [
-        .paragraph("I’m Richard Picot, the developer of Amber. Your family photos are yours. Amber doesn’t send your photos, videos or albums to me or share them with advertisers or analytics services. There’s no Amber account, advertising or tracking."),
+        .paragraph("Your family photos are yours. Amber doesn’t send your photos, videos or albums to me or share them with advertisers or analytics services. There’s no Amber account, advertising or tracking."),
         .heading("Your photo library"),
         .paragraph("Amber uses Apple’s Photos framework to show the photos, videos and albums you allow it to access. It reads information such as dates to organise your library by month and year. This happens on your device. If you use iCloud Photos, Apple may download items to your device so Amber can display them."),
         .paragraph("You can change or turn off access at any time in Settings → Apps → Amber → Photos. To show just a few favourites, choose Limited Access. Anyone browsing in Amber can switch albums, so choosing an album alone doesn’t restrict access."),
@@ -21,9 +21,8 @@ enum PrivacyPolicy {
         .paragraph("Deleting Amber removes its local settings and temporary files from your device. Your original photos and videos stay in your Photos library."),
         .heading("Purchases"),
         .paragraph("Apple handles purchases and restores. Amber uses Apple’s StoreKit to check whether you have access to Full Library, including through Family Sharing. I don’t receive your payment details. Deleting Amber doesn’t remove your purchase from your Apple Account. You can read more in [Apple’s privacy policy](https://www.apple.com/legal/privacy/)."),
-        .heading("Contact and deletion requests"),
-        .paragraph("If you email me, I receive your email address and whatever you include. I use this information to respond. Your message may remain in my mailbox after I reply. Please leave private photos and payment details out of support messages."),
-        .paragraph("For privacy questions or to request deletion of support correspondence, email [hello@richardp.co](mailto:hello@richardp.co)."),
+        .heading("Contact"),
+        .paragraph("For privacy questions, email [hello@richardp.co](mailto:hello@richardp.co)."),
     ]
 }
 
