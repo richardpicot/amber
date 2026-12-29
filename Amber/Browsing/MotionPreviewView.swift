@@ -18,6 +18,13 @@ enum VideoSound {
     private static var mode: Mode?
     /// Called on the main queue when the volume goes up while a muted video is open.
     static var onVolumeUp: (() -> Void)?
+    /// Posted on the main queue around switching the audio session off. iOS stops any player still running when
+    /// that happens, even a muted one, so players pause first and carry on after.
+    static let pausesPlayers = Notification.Name("VideoSoundPausesPlayers")
+    static let resumesPlayers = Notification.Name("VideoSoundResumesPlayers")
+    /// How many times the session is waiting to be switched off. Nothing should start playing until it's zero.
+    private static var switchingOff = 0
+    static var isSwitchingOff: Bool { switchingOff > 0 }
 
     /// Sets up the audio session for what's on screen.
     ///
@@ -29,6 +36,10 @@ enum VideoSound {
         guard new != mode else { return }
         let wasAudible = mode == .audible
         mode = new
+        if wasAudible {
+            switchingOff += 1
+            NotificationCenter.default.post(name: pausesPlayers, object: nil)
+        }
         // Changing the audio session can block while iOS reconfigures audio, so it happens on a serial
         // queue rather than the main thread, where it could freeze scrolling. Serial keeps changes in order.
         sessionQueue.async {
@@ -44,6 +55,11 @@ enum VideoSound {
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
             }
             if new == .mutedVideo { watchVolume() }
+            guard wasAudible else { return }
+            DispatchQueue.main.async {
+                switchingOff -= 1
+                if !isSwitchingOff { NotificationCenter.default.post(name: resumesPlayers, object: nil) }
+            }
         }
     }
 
@@ -157,11 +173,23 @@ final class MotionPreviewView: UIView {
         alpha = 0
         playerLayer.videoGravity = .resizeAspectFill
         isAccessibilityElement = false
-        // iOS pauses video when the app goes to the background; carry on when it comes back.
-        NotificationCenter.default.addObserver(self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
+        // Pause as soon as the app leaves the foreground, app switcher included, and carry on when it's back. iOS
+        // itself only pauses video once the app is fully in the background.
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(pause), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(pause), name: VideoSound.pausesPlayers, object: nil)
+        center.addObserver(self, selector: #selector(resume), name: VideoSound.resumesPlayers, object: nil)
     }
 
-    @objc private func resume() { if isPlaying { player?.play() } }
+    @objc private func pause() { player?.pause() }
+
+    /// Plays, unless the app isn't in the foreground or the audio session is being switched off. Either one
+    /// calls this again when it's over.
+    @objc private func resume() {
+        guard isPlaying, UIApplication.shared.applicationState == .active, !VideoSound.isSwitchingOff else { return }
+        player?.play()
+    }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -242,7 +270,7 @@ final class MotionPreviewView: UIView {
                 self.onStarted?()
             }
         }
-        player.play()
+        resume()
     }
 
     func stop() {
