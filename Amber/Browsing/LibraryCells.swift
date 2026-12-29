@@ -257,7 +257,7 @@ final class PhotoCell: PressableCell {
         guard size.width > 0, size.height > 0, size == bounds.size else { glowSize = .zero; setNeedsLayout(); return }
         glowSize = size
         var cached = true
-        AmbientGlow.make(key: AmbientGlow.key(for: id), size: size, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
+        AmbientGlow.make(key: AmbientGlow.key(for: id), size: size, cornerRadius: Self.radius, pieces: [.init(image: image, frame: CGRect(origin: .zero, size: size))]) { [weak self] glow in
             // Dropped if the cell has since moved to another photo or size.
             guard let self, self.photoView.representedID == id, self.glowSize == size else { return }
             AmbientGlow.show(glow, in: self.glow, fading: !cached)
@@ -625,7 +625,7 @@ final class PeriodCell: PressableCell {
         let size = card.bounds.size
         glowSize = size
         var cached = true
-        AmbientGlow.make(key: key, size: size, pieces: pieces) { [weak self] glow in
+        AmbientGlow.make(key: key, size: size, cornerRadius: Self.outerRadius, pieces: pieces) { [weak self] glow in
             // A glow for an earlier size can finish after the card has changed size again.
             guard let self, self.glowKey == groupID, self.glowSize == size else { return }
             AmbientGlow.show(glow, in: self.glow, fading: !cached)

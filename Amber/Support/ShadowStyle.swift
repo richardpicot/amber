@@ -4,15 +4,15 @@ import UIKit
 struct ShadowValues: Equatable, Sendable {
     // The coloured glow: a blurred copy of the photos peeking out below them.
     /// How strong the glow is. Light mode only: on a black page it reads as a glow of light, not a shadow.
-    var glowOpacity = 0.4
+    var glowOpacity = 0.35
     /// The glow's blur, in points. It fades out over about three times this past the photo's edge.
-    var glowBlur = 12.0
+    var glowBlur = 8.0
     /// Pulls the glow in from the edge of its fade, in points, so less of it shows around the sides.
-    var glowInset = 6.0
+    var glowInset = 10.0
     /// How far the glow sits below the photo, in points.
-    var glowDrop = 8.0
+    var glowDrop = 7.0
     /// Extra colour, since blurring and fading mutes it. 1 is the photo's own.
-    var glowSaturation = 1.4
+    var glowSaturation = 1.2
     /// Screen points per pixel of the glow image. Higher is coarser and cheaper.
     var glowResolution = 6.0
 
@@ -28,7 +28,7 @@ struct ShadowValues: Equatable, Sendable {
     var nearOffset = 5.0
     var farOpacity = 0.07
     var farRadius = 12.5
-    var farOffset = 15.0
+    var farOffset = 10.0
     /// How much stronger the edge shadows get while a photo or card is pressed.
     var pressedFactor = 4.0 / 3
 }

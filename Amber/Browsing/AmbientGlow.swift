@@ -57,9 +57,9 @@ enum AmbientGlow {
     /// The cache key for a photo's own glow.
     @MainActor static func key(for id: String) -> String { edits[id].map { "\(id)@\($0)" } ?? id }
 
-    /// Makes the glow for `pieces` laid out in a card or tile of `size` points, then calls back on the main
-    /// thread. `key` names what's shown, so a glow is only made once.
-    @MainActor static func make(key: String, size: CGSize, pieces: [Piece], completion: @escaping @MainActor (UIImage?) -> Void) {
+    /// Makes the glow for `pieces` laid out in a card or tile of `size` points, with the card's or tile's own
+    /// `cornerRadius` so no colour pokes out past its corners, then calls back on the main thread. `key` names what's shown, so a glow is only made once.
+    @MainActor static func make(key: String, size: CGSize, cornerRadius: CGFloat, pieces: [Piece], completion: @escaping @MainActor (UIImage?) -> Void) {
         // A Swift string crosses to the background queue; the cache compares keys by value, so a fresh NSString
         // made from it finds the same glow.
         let cacheKey = "\(key)|\(Int(size.width))x\(Int(size.height))"
@@ -70,7 +70,7 @@ enum AmbientGlow {
         waiting[cacheKey] = [completion]
         let values = ShadowStyle.values
         queue.async {
-            let glow = render(size: size, pieces: pieces, values: values)
+            let glow = render(size: size, cornerRadius: cornerRadius, pieces: pieces, values: values)
             if let glow { cache.setObject(glow, forKey: cacheKey as NSString) }
             DispatchQueue.main.async {
                 for completion in waiting.removeValue(forKey: cacheKey) ?? [] { completion(glow) }
@@ -80,7 +80,7 @@ enum AmbientGlow {
     /// Who is waiting for each glow that's being made, by cache key.
     @MainActor private static var waiting: [String: [@MainActor (UIImage?) -> Void]] = [:]
 
-    private static func render(size: CGSize, pieces: [Piece], values: ShadowValues) -> UIImage? {
+    private static func render(size: CGSize, cornerRadius: CGFloat, pieces: [Piece], values: ShadowValues) -> UIImage? {
         guard size.width > 0, size.height > 0, !pieces.isEmpty, values.glowResolution > 0 else { return nil }
         let scale = 1 / values.glowResolution
         let padding = padding(values)
@@ -91,6 +91,8 @@ enum AmbientGlow {
         format.opaque = false
         // The pictures, shrunk onto a clear canvas with room around them, so the blur fades out at the edges.
         let small = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+            let shape = CGRect(x: padding, y: padding, width: size.width * scale, height: size.height * scale)
+            UIBezierPath(roundedRect: shape, cornerRadius: cornerRadius * scale).addClip()
             for piece in pieces {
                 let rect = CGRect(x: padding + piece.frame.minX * scale, y: padding + piece.frame.minY * scale,
                                   width: piece.frame.width * scale, height: piece.frame.height * scale)
