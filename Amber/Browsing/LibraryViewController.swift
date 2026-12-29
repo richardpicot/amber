@@ -161,6 +161,13 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     private var storeObserver: NSObjectProtocol?
     /// Past the last free photo, in the overscroll: "Upgrade for older photos".
     private let moreHint = MorePhotosHint()
+    /// With oldest on top, returns to the latest photos at the bottom.
+    private lazy var scrollToBottomButton = ScrollToBottomButton { [weak self] in self?.scrollToLatest() }
+    /// How far from the bottom the grid must be for the button to show, so a nudge doesn't bring it in.
+    private static let scrollToBottomDistance: CGFloat = 120
+    /// True while the grid is scrolling to the bottom after a tap on the button.
+    private var isScrollingToBottom = false
+    private var scrollToBottomUpdatePending = false
 
     init(library: PhotoLibrary) { self.library = library; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -191,6 +198,11 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.addSubview(moreHint)
         view.addSubview(collection)
         collection.pin(to: view)
+        view.addSubview(scrollToBottomButton)
+        NSLayoutConstraint.activate([
+            scrollToBottomButton.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            scrollToBottomButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+        ])
         collection.topEdgeEffect.style = .soft
         collection.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         edgeSwipe.edges = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
@@ -388,6 +400,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             scrollToTop(of: id)
         }
         updateMoreHint()
+        updateScrollToBottom()
     }
 
     /// A photo edited in Photos in a way that keeps its shape, such as with a filter, keeps its tile, so nothing
@@ -1413,11 +1426,53 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             isFast = abs(offset - last.offset) / (now - last.time) > scrollView.bounds.height
         }
         lastScroll = (offset, now)
-        updateMotionPreviews(startingNew: !isFast)
+        updateMotionPreviews(startingNew: !isFast && !isScrollingToBottom)
         updateMoreHint()
+        updateScrollToBottom()
     }
     /// The grid's position and the time at the last scroll, for its speed.
     private var lastScroll: (offset: CGFloat, time: CFTimeInterval)?
+
+    // MARK: Scrolling to the bottom
+
+    /// Shows the button while the grid is away from its end. Only with oldest on top, where the end is where the
+    /// grid opens, on the latest photos. Rebuilding the grid passes through other positions before it settles, so
+    /// this waits for the current work to finish and looks once.
+    private func updateScrollToBottom() {
+        guard !scrollToBottomUpdatePending else { return }
+        scrollToBottomUpdatePending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.scrollToBottomUpdatePending = false
+            let distance = self.clampedOffset(.greatestFiniteMagnitude).y - self.collection.contentOffset.y
+            self.scrollToBottomButton.setShowing(self.library.oldestFirst && self.isPhotoMode && !self.sections.isEmpty
+                                                 && !self.isScrollingToBottom && distance > Self.scrollToBottomDistance)
+        }
+    }
+
+    private func scrollToLatest() {
+        let target = clampedOffset(.greatestFiniteMagnitude)
+        if UIAccessibility.isReduceMotionEnabled {
+            collection.setContentOffset(target, animated: false)
+            updateMotionPreviews()
+        } else {
+            isScrollingToBottom = true
+            collection.setContentOffset(target, animated: true)
+        }
+        updateScrollToBottom()
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        // A touch stops the scroll to the bottom, leaving the grid wherever it had got to.
+        isScrollingToBottom = false
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard isScrollingToBottom else { return }
+        isScrollingToBottom = false
+        updateMotionPreviews()
+        updateScrollToBottom()
+    }
 
     // A scroll stopped dead, by a touch or by reaching the end, sends no further scroll to start previews from.
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { updateMotionPreviews() }

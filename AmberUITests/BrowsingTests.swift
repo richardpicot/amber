@@ -5,11 +5,11 @@ final class BrowsingTests: XCTestCase {
 
     /// - Parameter unlocked: whether Full Library is owned. Debug builds take it from a launch argument, so the
     ///   browsing tests, which need years of photos, don't go through the App Store.
-    private func launch(unlocked: Bool = true) -> XCUIApplication {
+    private func launch(unlocked: Bool = true, oldestFirst: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         // Start from the whole library, newest on top, whatever album or order an earlier run left.
         // A launch argument overrides the saved UserDefaults value for this launch only.
-        app.launchArguments += ["-selectedAlbumID", "", "-oldestFirst", "NO", "-AmberUnlocked", unlocked ? "YES" : "NO"]
+        app.launchArguments += ["-selectedAlbumID", "", "-oldestFirst", oldestFirst ? "YES" : "NO", "-AmberUnlocked", unlocked ? "YES" : "NO"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fullAccess = springboard.buttons["Allow Full Access"]
@@ -88,6 +88,32 @@ final class BrowsingTests: XCTestCase {
         XCTAssertFalse(yearCard.exists, "One swipe goes up one level, to months.")
         swipe()
         XCTAssertTrue(yearCard.waitForExistence(timeout: 3), "Months go up to years.")
+    }
+
+    /// With oldest on top, scrolling away from the latest photos offers a way back to them, at every level.
+    func testScrollToBottomWithOldestOnTop() {
+        let app = launch(oldestFirst: true)
+        let grid = app.collectionViews["photoLibrary"], button = app.buttons["scrollToBottom"]
+        XCTAssertTrue(visibleCell(app, prefix: "photo-").exists)
+        XCTAssertFalse(button.exists, "The grid opens at the bottom.")
+        for level in ["All photos", "Months", "Years"] {
+            if level != "All photos" {
+                app.buttons["viewOptions"].tap()
+                app.buttons[level].tap()
+                XCTAssertTrue(visibleCell(app, prefix: "period-").exists)
+            }
+            grid.swipeDown()
+            XCTAssertTrue(button.waitForExistence(timeout: 3), "\(level): scrolled away from the bottom.")
+            button.tap()
+            XCTAssertTrue(button.waitForNonExistence(timeout: 3), "\(level): back at the bottom.")
+        }
+    }
+
+    func testNoScrollToBottomWithNewestOnTop() {
+        let app = launch()
+        XCTAssertTrue(visibleCell(app, prefix: "photo-").exists)
+        app.collectionViews["photoLibrary"].swipeUp()
+        XCTAssertFalse(app.buttons["scrollToBottom"].waitForExistence(timeout: 1))
     }
 
     func testHeaderNamesLibrary() {

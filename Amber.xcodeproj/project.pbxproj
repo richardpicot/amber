@@ -38,6 +38,7 @@
 		C610782AB4834DC7B8BDA297 /* Amber/App/PhotoFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4BB9FE22F5443CB9205062 /* Amber/App/PhotoFanView.swift */; };
 		D54E34E21577482CBAB02D20 /* Amber/Support/ShadowStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C8121B3B8349D893AF5767 /* Amber/Support/ShadowStyle.swift */; };
 		DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */; };
+		A11CE0B7D4F24C6E9A3B5D02 /* Amber/Browsing/ScrollToBottomButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0B7D4F24C6E9A3B5D01 /* Amber/Browsing/ScrollToBottomButton.swift */; };
 		F954F867ECCB67DC6AD507DB /* AmberUITests/BrowsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD35056E320F9B94F96A4F7 /* AmberUITests/BrowsingTests.swift */; };
 		FCF64668D36F407D85EC5315 /* Amber/App/PhotoAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */; };
 		FE74DECD746C5F87F424F466 /* Amber/Support/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC2DEFB6E8AAE1DF5255B5 /* Amber/Support/Theme.swift */; };
@@ -78,6 +79,7 @@
 		71D6314EBA3740B69B1CC840 /* Amber/App/PhotoAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/App/PhotoAccessGate.swift; sourceTree = SOURCE_ROOT; };
 		73915FD04737068D57419A63 /* Amber/Store/UnlockControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Store/UnlockControls.swift; sourceTree = SOURCE_ROOT; };
 		78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/MorePhotosHint.swift; sourceTree = SOURCE_ROOT; };
+		A11CE0B7D4F24C6E9A3B5D01 /* Amber/Browsing/ScrollToBottomButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/ScrollToBottomButton.swift; sourceTree = SOURCE_ROOT; };
 		8199B47FCB8E547CE013FB2F /* Amber/Browsing/LibraryCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Browsing/LibraryCells.swift; sourceTree = SOURCE_ROOT; };
 		8ADEA0CE1233376494127DE2 /* Amber/Viewer/PhotoViewerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Viewer/PhotoViewerController.swift; sourceTree = SOURCE_ROOT; };
 		949E4673A38579E038B5E48C /* Amber/Library/PhotoImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Amber/Library/PhotoImageView.swift; sourceTree = SOURCE_ROOT; };
@@ -129,6 +131,7 @@
 			isa = PBXGroup;
 			children = (
 				78F4F6CF7852346B46C75C97 /* Amber/Browsing/MorePhotosHint.swift */,
+				A11CE0B7D4F24C6E9A3B5D01 /* Amber/Browsing/ScrollToBottomButton.swift */,
 				6B1B60847B6EA81C2E906CF6 /* Amber/Store/UnlockSheet.swift */,
 				A0B0C0D0E0F0A1B1C1D1E1F5 /* Amber/About/Links.swift */,
 				A0B0C0D0E0F0A1B1C1D1E1F3 /* Amber/About/SettingsSheet.swift */,
@@ -336,6 +339,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DEADA626610F6D53D44A46E0 /* Amber/Browsing/MorePhotosHint.swift in Sources */,
+				A11CE0B7D4F24C6E9A3B5D02 /* Amber/Browsing/ScrollToBottomButton.swift in Sources */,
 				632E5EA1859404C03CB27569 /* Amber/Store/UnlockSheet.swift in Sources */,
 				A0B0C0D0E0F0A1B1C1D1E1F6 /* Amber/About/Links.swift in Sources */,
 				A0B0C0D0E0F0A1B1C1D1E1F4 /* Amber/About/SettingsSheet.swift in Sources */,
