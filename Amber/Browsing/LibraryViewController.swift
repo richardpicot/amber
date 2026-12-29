@@ -200,7 +200,9 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         collection.pin(to: view)
         view.addSubview(scrollToBottomButton)
         NSLayoutConstraint.activate([
-            scrollToBottomButton.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            // The middle of the screen, like the grid itself, not of the safe area: iPhone Duo's status bar takes
+            // up one side of that.
+            scrollToBottomButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             scrollToBottomButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
         ])
         collection.topEdgeEffect.style = .soft
