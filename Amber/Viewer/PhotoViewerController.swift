@@ -131,6 +131,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         // Hidden until the opening animation brings them in.
         [backdrop, pager.view].forEach { $0.alpha = 0 }
         applyChromeAlpha()
+        VideoSound.onVolumeUp = { [weak self] in self?.volumeWentUp() }
         photoChanged()
     }
 
@@ -384,7 +385,7 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         // Back to the grid, where previews are always muted.
-        VideoSound.route(audible: false)
+        VideoSound.route(.muted)
         library.stopPreheatingViewer()
     }
 
@@ -401,7 +402,18 @@ final class PhotoViewerController: UIViewController, UIPageViewControllerDataSou
         sound.isHidden = barButtonsHidden || !currentPhoto.isVideo
         sound.image = UIImage(systemName: VideoSound.isOn ? "speaker.3.fill" : "speaker.slash.fill")
         sound.accessibilityLabel = VideoSound.isOn ? "Mute" : "Unmute"
-        VideoSound.route(audible: currentPhoto.isVideo && VideoSound.isOn)
+        VideoSound.route(!currentPhoto.isVideo ? .muted : VideoSound.isOn ? .audible : .mutedVideo)
+    }
+
+    /// Turning the volume up on a muted video unmutes it, as in Instagram. Only the sound button mutes it again,
+    /// so the buttons come back for a moment if they were hidden: they show the sound is on, with mute in reach.
+    private func volumeWentUp() {
+        guard currentPhoto.isVideo, !VideoSound.isOn, !isClosing else { return }
+        toggleSound()
+        if controlsHidden {
+            setControls(hidden: false)
+            scheduleAutoHide()
+        }
     }
 
     private func page(_ index: Int) -> PhotoDetailPage {

@@ -7,37 +7,98 @@ enum VideoSound {
     /// Whether an opened video plays with sound. Held in memory only, so the choice lasts while the app is
     /// running, and a fresh launch (after it's closed from the app switcher, say) starts muted again.
     static var isOn = false
-    private static var isAudible: Bool?
+    enum Mode {
+        /// Nothing to hear, and nothing to turn on: the grid, or a photo in the viewer.
+        case muted
+        /// A video is open but muted. The volume buttons are watched, so turning the volume up can unmute it.
+        case mutedVideo
+        /// An opened video is playing with sound.
+        case audible
+    }
+    private static var mode: Mode?
+    /// Called on the main queue when the volume goes up while a muted video is open.
+    static var onVolumeUp: (() -> Void)?
 
-    /// Call with `true` while an opened video is playing with sound, and `false` otherwise.
+    /// Sets up the audio session for what's on screen.
     ///
     /// Muted, the audio session mixes with other apps, so their music or podcast carries on, and it respects
     /// the Ring/Silent switch. With sound, it switches to the playback category, which plays even in silent
     /// mode and pauses other apps' audio, as a video app does once someone asks to hear it. Going back to
     /// muted lets those apps resume.
-    static func route(audible: Bool) {
-        guard audible != isAudible else { return }
-        isAudible = audible
+    static func route(_ new: Mode) {
+        guard new != mode else { return }
+        let wasAudible = mode == .audible
+        mode = new
         // Changing the audio session can block while iOS reconfigures audio, so it happens on a serial
         // queue rather than the main thread, where it could freeze scrolling. Serial keeps changes in order.
         sessionQueue.async {
             let session = AVAudioSession.sharedInstance()
-            if audible {
+            stopWatchingVolume()
+            if new == .audible {
                 try? session.setCategory(.playback)
                 try? session.setActive(true)
-            } else {
+                return
+            }
+            if wasAudible {
                 try? session.setCategory(.ambient)
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
             }
+            if new == .mutedVideo { watchVolume() }
         }
     }
 
     /// Sets the muted category before anything can play. The system's default category stops other apps'
     /// audio as soon as any player starts, even a muted one, so it must never be in place when a preview starts.
     static func prepareAtLaunch() {
-        isAudible = false
+        mode = .muted
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // Volume changes made in Control Center or another app aren't a request to hear this video.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            sessionQueue.async { stopWatchingVolume() }
+        }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            guard mode == .mutedVideo else { return }
+            sessionQueue.async { watchVolume() }
+        }
     }
+
+    // MARK: Volume buttons
+
+    // iOS has no public way to hear about a volume button press itself, only that the volume has changed. So a
+    // press with the volume already at its highest can't be noticed. These are only used on `sessionQueue`.
+    private static var volumeObservation: NSKeyValueObservation?
+    private static var lastVolume: Float = 0
+    private static var lastOutputs: [String] = []
+
+    private static func watchVolume() {
+        let session = AVAudioSession.sharedInstance()
+        // The volume is only reported to an active session. In the ambient category that doesn't disturb other
+        // apps' audio.
+        try? session.setActive(true)
+        lastVolume = session.outputVolume
+        lastOutputs = outputs(of: session)
+        volumeObservation = session.observe(\.outputVolume) { _, _ in
+            // Key-value observations can arrive on any thread.
+            sessionQueue.async { volumeChanged() }
+        }
+    }
+
+    private static func stopWatchingVolume() { volumeObservation = nil }
+
+    private static func volumeChanged() {
+        // It may have stopped being watched while this was waiting its turn.
+        guard volumeObservation != nil else { return }
+        let session = AVAudioSession.sharedInstance()
+        let volume = session.outputVolume, outputs = outputs(of: session)
+        // Each output keeps its own volume, so connecting headphones can change it with no button pressed.
+        let wentUp = volume > lastVolume && outputs == lastOutputs
+        lastVolume = volume
+        lastOutputs = outputs
+        if wentUp { DispatchQueue.main.async { if mode == .mutedVideo { onVolumeUp?() } } }
+    }
+
+    private static func outputs(of session: AVAudioSession) -> [String] { session.currentRoute.outputs.map(\.uid) }
 
     private static let sessionQueue = DispatchQueue(label: "co.richardp.amber.audio", qos: .userInitiated)
 }
@@ -107,7 +168,8 @@ final class MotionPreviewView: UIView {
     func play(_ photo: Photo, library: PhotoLibrary) {
         guard !isPlaying, photo.hasMotion else { return }
         // Previews start in the muted audio mode, so they never interrupt other apps' audio.
-        if isMuted { VideoSound.route(audible: false) }
+        // The viewer sets the mode for the video it opens.
+        if !isFullScreen { VideoSound.route(.muted) }
         isPlaying = true
         self.library = library
         let token = UUID()
