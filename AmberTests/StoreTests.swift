@@ -23,6 +23,16 @@ final class StoreTests: XCTestCase {
         defaults.removePersistentDomain(forName: "StoreTests")
     }
 
+    /// A store that has finished its launch check and is listening for transactions, as the app is by the time anyone
+    /// can buy. A purchase made in the first moments, while StoreKit is still connecting the listener, is never
+    /// delivered to it. StoreKit doesn't say when it has connected, hence the short pause.
+    private func listeningStore() async throws -> Store {
+        let store = Store(defaults: defaults)
+        await store.refresh()
+        try await Task.sleep(for: .milliseconds(250))
+        return store
+    }
+
     /// Waits for the store to reach a state that arrives later, through `Transaction.updates`.
     private func wait(for store: Store, unlocked: Bool, timeout: TimeInterval = 5) async {
         let deadline = Date().addingTimeInterval(timeout)
@@ -81,7 +91,8 @@ final class StoreTests: XCTestCase {
     // skip Ask to Buy, so both are checked by hand, running from Xcode with the scheme's StoreKit configuration.
 
     func testPurchaseUnlocksAndIsRemembered() async throws {
-        let store = Store(defaults: defaults)
+        let store = try await listeningStore()
+        XCTAssertFalse(store.isUnlocked)
         _ = try await session.buyProduct(identifier: Store.fullVersionID)
         await wait(for: store, unlocked: true)
         XCTAssertTrue(store.isUnlocked)
@@ -91,7 +102,8 @@ final class StoreTests: XCTestCase {
     }
 
     func testRefundLocksAgain() async throws {
-        let store = Store(defaults: defaults)
+        let store = try await listeningStore()
+        XCTAssertFalse(store.isUnlocked)
         _ = try await session.buyProduct(identifier: Store.fullVersionID)
         await wait(for: store, unlocked: true)
         XCTAssertTrue(store.isUnlocked)
